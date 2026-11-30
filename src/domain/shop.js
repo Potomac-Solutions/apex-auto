@@ -99,5 +99,5 @@ const BASE_SHOP = Object.freeze({
 export const SHOP = previewable('SHOP', BASE_SHOP);
 configurePreview({
   overrides: (b, c) => ({ SHOP: { name: b.name, tagline: c.heroTitle, headline: [c.heroTitle, c.heroEm], intro: c.intro, story: c.aboutText } }),
-  css: (b) => `:root{--navy:${darker(b.colorValue, 0.5)};--primary:${b.colorValue};--ring:${b.colorValue}}`,
+  css: (b) => `:root{--graphite:${darker(b.colorValue, 0.6)};--steel:${darker(b.colorValue, 0.45)};--steel-2:${darker(b.colorValue, 0.35)};--primary:${b.colorValue};--ring:${b.colorValue}}`,
 });
