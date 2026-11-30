@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Previews from Your Place**: a link from potomac.solutions/your-place/ (`?preview=<token>`) shows a visitor's own business name, colour and wording on the public page, with a banner and a Show the original link. Nothing else changes, and nothing without a link. See `src/web/preview.js`.
 - Apex Auto Supply: a generic, brand-neutral public page for any auto parts store, with a new logo, hero badge, backdrops, icons and social card. Content lives in `src/domain/shop.js`. Optional hero photo: drop `public/hero-photo.webp` in and the hero uses it.
 
 ## Unreleased: your account and your picture
