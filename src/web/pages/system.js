@@ -12,12 +12,28 @@ const isOwner = (who) => Boolean(who?.roles?.includes('owner'));
 const AI_FIX = {
   off: 'Set ANTHROPIC_API_KEY on the host, then redeploy.',
   auth: 'The key was refused. Copy it again from the Anthropic console (it starts with sk-ant-), with no spaces or quotes, and check the account has credit.',
-  model: 'The model name isn’t one this key can use. Remove AI_MODEL to use the default, or set it to a model your account has.',
+  model: 'The model isn’t one this key can use. Pick another model above, or remove AI_MODEL on the host to use the default.',
   rate: 'The service is limiting this key. Wait a minute, and check the account’s spending limit.',
   busy: 'The AI service is having trouble on its side. Try again in a few minutes.',
   timeout: 'No answer in 20 seconds. Try again.',
   failed: 'Read the message from the service above; it usually says what to change.',
 };
+
+/** Which model answers part lookups, page readings and photo readings. Stronger models cost more per lookup. */
+function modelForm(app) {
+  const chosen = app.aiModel.chosen();
+  const fallback = app.ai.defaultModel ?? 'claude-haiku-5-5';
+  const option = (value, label, on) => `<option value="${esc(value)}"${on ? ' selected' : ''}>${esc(label)}</option>`;
+  return `<form method="post" action="/system/ai-model" class="stack">
+      <label for="ai-model"><strong>AI model</strong></label>
+      <p class="muted">If the part finder keeps coming back empty, try a stronger model. Each lookup costs more, and the hourly and daily limits still apply.</p>
+      <select id="ai-model" name="model">
+        ${option('', `Host default (${fallback})`, !chosen)}
+        ${app.aiModel.choices.map((m) => option(m.id, `${m.label}: ${m.note}`, chosen === m.id)).join('')}
+      </select>
+      <div><button class="btn">Save model</button></div>
+    </form>`;
+}
 
 export function systemRoutes(router) {
   router.get('/system', (ctx) => {
@@ -35,7 +51,15 @@ export function systemRoutes(router) {
         ${row('Site address', yes(Boolean(config.publicUrl), 'Set', 'Not set'), config.publicUrl ? esc(config.publicUrl) : 'Set <code>PUBLIC_URL</code> so links in emails and QR codes use the real address.')}
         ${row('Backups', yes(backups.length > 0, `${backups.length} kept`, 'None yet'), backups.length ? `Newest: ${esc(backups.at(-1))}` : 'A copy is made when the app starts and every 24 hours.')}
       </tbody></table></div>
+      ${app.ai.enabled && app.aiModel ? modelForm(app) : ''}
       <form method="post" action="/system/ai-test"><button class="btn primary">Test the AI</button></form></section>`, { active: 'system' });
+  });
+
+  router.post('/system/ai-model', (ctx) => {
+    if (!isOwner(ctx.who)) return ctx.forbidden();
+    const r = ctx.app.aiModel.choose(ctx.who, ctx.form.get('model') ?? '');
+    if (r.error) return ctx.redirect('/system', { problem: 'That isn’t a model this system knows.' });
+    return ctx.redirect('/system', { done: `The AI now uses ${r.model}. Press “Test the AI” to make sure this key can use it.` });
   });
 
   router.post('/system/ai-test', async (ctx) => {

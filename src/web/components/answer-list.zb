@@ -37,6 +37,7 @@
         </ul>
         <p zb-else class="muted">Nothing found.</p>
         <p zb-if={found?.origin === "memory"} class="muted">From what the shop already knows. No AI used.</p>
+        <p zb-if={found?.note} class="ai-note"><strong>The AI says:</strong> {found?.note}</p>
         <p zb-if={found?.origin === "ai"} class="muted">Asked the AI, and saved what it said. Check it before you quote it.</p>
         <p zb-if={found?.problem} class="muted">{found?.problem}</p>
         <form zb-if={found?.again && !closed} method="post" action={`/calls/${callId}/parts/find`}><input type="hidden" name="term" value={found?.term}><input type="hidden" name="fresh" value="1"><button class="link">Ask the AI again</button></form>
