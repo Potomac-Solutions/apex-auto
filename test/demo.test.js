@@ -90,3 +90,26 @@ test('without DEMO, the sign-in pages show no demo sign-ins', async () => {
   plainDb.close();
   for (const page of pages) assert.ok(!page.includes(DEMO.owner.password) && !page.includes(DEMO.customer.password));
 });
+
+test('the demo has the customer’s requests at every stage, deliveries on the board, and taught parts', async () => {
+  const { migrate, openDatabase } = await import('../src/infra/db.js');
+  const { seedDemo } = await import('../src/infra/demo-seed.js');
+  const { createApp } = await import('../src/app/index.js');
+  const db = openDatabase(':memory:');
+  migrate(db);
+  await seedDemo({ db, log: () => {} });
+  const statuses = db.prepare('SELECT status FROM call_delivery ORDER BY status').all().map((r) => r.status);
+  assert.deepEqual(statuses, ['delivered', 'out', 'ready']);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM calls WHERE source = 'portal'").get().n, 3);
+  const app = createApp({ db, business: 'Apex Auto Supply' });
+  const counter = { email: 'counter@example.com', roles: ['staff'] };
+  assert.deepEqual(app.parts.needsAi(counter, { vehicle: { year: '2008', make: 'Ford', model: 'F-150', engine: '5.4L' }, term: 'water pump' }), { ok: true, ai: false }, 'the tour’s example answers without the AI');
+});
+
+test('the tour on Today links to a real waiting call and names the customer sign-in', async () => {
+  const { staffTour, DEMO: demo } = await import('../src/demo.js');
+  const html = staffTour((s) => String(s).replace(/</g, '&lt;'), { call: { id: 42, title: 'Battery <for> a truck' }, reports: true });
+  assert.match(html, /href="\/calls\/42"/);
+  assert.match(html, /Battery &lt;for> a truck/);
+  assert.ok(html.includes(demo.customer.username) && html.includes('/reports'));
+});

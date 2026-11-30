@@ -6,6 +6,7 @@ import { STATUS_LABEL as DELIVERY_LABEL } from '../../domain/delivery.js';
 import { deliverySteps } from './delivery.js';
 import { can } from '../../domain/permissions.js';
 import { csv, series } from '../../../vendor/kit/reports/index.js';
+import { staffTour } from '../../demo.js';
 
 const DAY = 86_400_000;
 
@@ -42,6 +43,7 @@ export function overviewRoutes(router) {
     const deliveries = going.length ? `<section class="panel"><h2>To deliver <a class="muted" href="/deliveries">See all</a></h2><ul class="plain">${going.slice(0, 8).map((d) => `<li><span><a href="/calls/${d.call_id}">#${d.call_id} ${esc(d.customer_name || d.caller_name || 'Cash customer')}</a><small>${esc(DELIVERY_LABEL[d.status])} · ${esc(d.address || d.customer_address || 'Usual address')}${d.town ? `, ${esc(d.town)}` : ''}</small></span><span class="row steps">${deliverySteps(d.call_id, d, 'list')}</span></li>`).join('')}</ul></section>` : '';
     return ctx.send('Today', `
 <div class="head"><div><h1>Today</h1><p class="muted">${esc(day)}</p></div></div>
+${ctx.demo ? staffTour(esc, { call: app.calls.queue(who, { view: 'unassigned', limit: 1 }).calls?.[0] ?? null, reports: can(who, 'report.view') }) : ''}
 ${nudgePanel}
 <section class="panel" id="push-panel" hidden><h2>Notifications on this device</h2><p class="muted" id="push-state">Get a nudge even when this tab is closed.</p><button type="button" id="push-toggle" class="btn">Turn on</button></section>
 ${askedOfMe.length ? `<section class="panel asked" aria-label="Asked of you"><h2>${askedOfMe.length === 1 ? 'A coworker is asking you for help' : 'Coworkers are asking you for help'}</h2>${list(askedOfMe)}</section>` : ''}

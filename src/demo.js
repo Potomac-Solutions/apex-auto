@@ -46,6 +46,21 @@ export const guestSignIn = (escape) =>
   `<section class="panel demo-login"><h2>Try a customer account</h2><p><strong>${escape(DEMO.customer.business)}</strong><br>Username: ${escape(DEMO.customer.username)}<br>Password: ${escape(DEMO.customer.password)}</p><p class="hint">This is a demo. Everything is cleared overnight.</p></section>`;
 
 /**
+ * On Today, for someone trying the demo: five things worth doing, with links straight to them.
+ * `call` is an open call nobody has taken yet; `reports` is whether this sign-in can see reports.
+ */
+export function staffTour(escape, { call = null, reports = false } = {}) {
+  const step = (title, text) => `<li><strong>${title}</strong> ${text}</li>`;
+  return `<details class="panel tour" open><summary><h2>New here? Five things to try</h2></summary><ol>
+    ${step(call ? `<a href="/calls/${Number(call.id)}">Take call #${Number(call.id)}</a>` : '<a href="/calls?view=unassigned">Take a waiting call</a>', `${call ? `(${escape(call.title)}). ` : ''}Claim it, add the part and finish it the way your counter would.`)}
+    ${step('Ask the part finder.', 'On a call with a vehicle, type the part. Try “water pump” on a 2008 Ford F-150 5.4L: the counter already taught it that one, so it answers without the AI.')}
+    ${step('<a href="/deliveries">Move a delivery along.</a>', 'Mark one out for delivery or delivered. A customer with an online account sees it change.')}
+    ${step('<a href="/portal/login" target="_blank" rel="noopener">See the customer’s side.</a>', `Sign in as ${escape(DEMO.customer.username)} (password ${escape(DEMO.customer.password)}) in a private window: ${escape(DEMO.customer.business)} has a request out for delivery and one waiting.`)}
+    ${reports ? step('<a href="/reports">Read the reports.</a>', 'Three weeks of calls: what sold, what didn’t, and how fast each person picks up.') : step('Sign in as the owner', 'to see reports, the catalog and the system page as well.')}
+  </ol><p class="muted">Everything resets overnight.</p></details>`;
+}
+
+/**
  * Exit once a day at `hour` (in `timeZone`), so the host restarts the demo with fresh data.
  * Returns `{ check, stop }`: `check` is what the timer runs every five minutes.
  */

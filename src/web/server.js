@@ -334,7 +334,7 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     const page = zubra.page({ nonce });
     const notice = notices.read(url);
     const ctx = {
-      req, res, url, form, raw, who, page, app, people, staff, store, doors, config, push, log, params: found?.params ?? {}, wantsJson, now,
+      req, res, url, form, raw, who, page, app, people, staff, store, doors, config, push, log, params: found?.params ?? {}, wantsJson, now, demo,
       send(title, body, { active = '', live = false, script = '' } = {}, status = 200) {
         html(res, status, page.finish(layout({ title, who, active, body, notice, business: config.business, live, script })), { 'content-security-policy': res.csp });
       },
