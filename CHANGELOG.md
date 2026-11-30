@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- **Public page, redesigned**: graphite and safety orange with real photos (Unsplash, credited) in place of the badge artwork. The hero is a part finder: year, make, model or VIN, and the part, carried into an online request that's filled in after signing in (`/order`, a two-hour `parts_draft` cookie). Photo cards for brakes, batteries, engine and trucks; every category links back to the finder; an example of a request's progress; a section for shops and fleets; delivery towns. The staff sign-in and other plain pages get a faint photo behind them.
 - **AI part finder**: an owner picks the model on System (Haiku, Sonnet or Opus; Haiku stays the default). When the vehicle has no engine and the part differs by engine, the finder gives a checked candidate for each engine and says which to ask about. An answer the API split at its citations is read whole, and a cut-off answer says so.
 - Apex Auto Supply: a generic, brand-neutral public page for any auto parts store, with a new logo, hero badge, backdrops, icons and social card. Content lives in `src/domain/shop.js`. Optional hero photo: drop `public/hero-photo.webp` in and the hero uses it.
 

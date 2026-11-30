@@ -34,6 +34,10 @@ test('the home page is the shop’s own page for anyone signed out', async (t) =
   assert.match(text, /href="\/staff\/sign-in"/);
   assert.match(text, /7:30 AM to 6 PM/);
   assert.match(text, /Tool loaner program/);
+  assert.match(text, /What are you working on\?/, 'the part finder is in the hero');
+  assert.match(html, /<form class="finder" method="get" action="\/order"/);
+  assert.match(html, /https:\/\/images\.unsplash\.com\/photo-/, 'real photos, not artwork');
+  assert.match(html, /Photos from <a href="https:\/\/unsplash\.com\/license"[^>]*>Unsplash<\/a> by /, 'and the photographers are credited');
   assert.doesNotMatch(text, /Call desk/, 'the internal app name stays off the public page');
   assert.doesNotMatch(text, /Garrett|NAPA/, 'other businesses are only named once the owner agrees');
   assert.match(html, /<title>Apex Auto Supply \| Auto Parts in Fairview, OH<\/title>/);

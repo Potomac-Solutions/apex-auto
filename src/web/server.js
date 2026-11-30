@@ -234,7 +234,7 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     const nonce = randomBytes(16).toString('base64');
     res.cspNonce = nonce;
     // Only the scan page may run WebAssembly (the QR reader); everything else keeps the strict policy.
-    res.csp = `default-src 'self'; script-src 'self' 'nonce-${nonce}'${url.pathname === '/scan' ? " 'wasm-unsafe-eval'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`;
+    res.csp = `default-src 'self'; script-src 'self' 'nonce-${nonce}'${url.pathname === '/scan' ? " 'wasm-unsafe-eval'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://images.unsplash.com; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`;
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'same-origin');
     res.setHeader('x-frame-options', 'DENY');
@@ -282,7 +282,7 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     const customerLink = /^\/d\/([A-Za-z0-9_-]{20,80})(?:\/(details|photo|assist))?\/?$/.exec(url.pathname);
     if (customerLink) return customer.handle(req, res, url, { token: customerLink[1], action: customerLink[2], posting, form, raw, nonce, ip: clientAddress(req, { proxies: config.proxies }) });
 
-    if (url.pathname === '/portal' || url.pathname.startsWith('/portal/') || url.pathname.startsWith('/join/') || url.pathname.startsWith('/welcome/') || url.pathname.startsWith('/hello/') || url.pathname.startsWith('/badge/')) {
+    if (url.pathname === '/order' || url.pathname === '/portal' || url.pathname.startsWith('/portal/') || url.pathname.startsWith('/join/') || url.pathname.startsWith('/welcome/') || url.pathname.startsWith('/hello/') || url.pathname.startsWith('/badge/')) {
       if (await portal.handle(req, res, url, { posting, form, raw, nonce, ip: clientAddress(req, { proxies: config.proxies }) })) return;
     }
 

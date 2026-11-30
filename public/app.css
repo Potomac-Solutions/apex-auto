@@ -90,6 +90,9 @@ body {
   transition: opacity 300ms ease-in;
 }
 #bg-layer.show { opacity: 1; }
+/* A full photo (public/background.js), not a cut-out: it fills the screen, faint behind the cards. */
+#bg-layer.photo { background-size: cover; background-position: center; filter: grayscale(.35); }
+#bg-layer.photo.show { opacity: .16; }
 a { color: var(--cs-accent); }
 small { display: block; color: var(--cs-muted); font-size: 0.8rem; }
 .muted { color: var(--cs-muted); }

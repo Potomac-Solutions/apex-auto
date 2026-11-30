@@ -11,26 +11,7 @@ const HERO_PHOTO = new URL('../../public/hero-photo.webp', import.meta.url);
 
 const tel = (shop) => `tel:${shop.phoneLink}`;
 const mapsUrl = (a) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${a.street}, ${a.city}, ${a.state} ${a.zip}`)}`;
-const ICON = {
-  target: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 11.2a.8.8 0 100 1.6.8.8 0 000-1.6z',
-  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
-  people: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5.5a3 3 0 010 5.5M18 14c2 .7 3 2.7 3 6',
-  car: 'M3 15l2-6h14l2 6v4h-3v-2H6v2H3zM6 15h12M7 12h10',
-  engine: 'M4 9h3l1-2h6l1 2h3v7h-3l-1 2H8l-1-2H4zM2 12h2M20 12h2',
-  brakes: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 9a3 3 0 100 6 3 3 0 000-6z',
-  spring: 'M12 3v3l-4 2 8 3-8 3 8 3-4 2v3',
-  bolt: 'M13 2L5 14h6l-1 8 8-12h-6z',
-  drop: 'M12 3s6 6 6 10a6 6 0 01-12 0c0-4 6-10 6-10z',
-  pipe: 'M3 9h11a5 5 0 015 5v1M3 15h8',
-  gear: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
-  body: 'M5 17V9l3-4h8l3 4v8M5 13h14M8 17v2M16 17v2',
-  battery: 'M3 8h15v10H3zM18 11h3v4h-3M7 11v4M5 13h4',
-  wrench: 'M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z',
-  box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
-  recycle: 'M20 11a8 8 0 00-14-4M4 4v4h4M4 13a8 8 0 0014 4M20 20v-4h-4',
-};
 const list = (rows) => `<ul class="cards">${rows.map(([h, t]) => `<li><strong>${esc(h)}</strong><span>${esc(t)}</span></li>`).join('')}</ul>`;
-const svgIcon = (d) => `<span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span>`;
 
 /** Structured data for search engines: the shop as a local business. Everything in it is escaped for a script tag. */
 export function jsonLd(shop, url) {
@@ -58,7 +39,33 @@ export function createSite({ config, app, now, shop = SHOP }) {
   const base = () => (config.publicUrl ? config.publicUrl.replace(/\/$/, '') : '');
   const originOf = (req) => (req?.headers?.host ? `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}` : '');
 
-  function body() {
+  /** An Unsplash photo at a given width, with a 2× source for sharp screens. */
+  const pic = (photo, w, h, cls = '', { eager = false, sizes = '' } = {}) => {
+    if (!photo) return '';
+    const src = (width) => `https://images.unsplash.com/${photo.id}?auto=format&fit=crop&w=${width}&h=${Math.round((width * h) / w)}&q=70`;
+    return `<img${cls ? ` class="${cls}"` : ''} src="${esc(src(w))}" srcset="${esc(src(w))} 1x, ${esc(src(w * 2))} 2x" width="${w}" height="${h}" alt="${esc(photo.alt ?? '')}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"${sizes ? ` sizes="${sizes}"` : ''}>`;
+  };
+
+  /** The part finder: year, make, model (or VIN) and the part. It carries into an online request (/order). */
+  function finder(prefill = '') {
+    const year = new Date(now()).getUTCFullYear() + 1;
+    const years = Array.from({ length: year - 1979 }, (_, i) => year - i);
+    return `<form class="finder" method="get" action="/order" aria-labelledby="finder-title">
+      <h2 id="finder-title">What are you working on?</h2>
+      <div class="finder-grid">
+        <label>Year<select name="year"><option value="">Year</option>${years.map((y) => `<option>${y}</option>`).join('')}</select></label>
+        <label>Make<input name="make" list="makes" maxlength="40" autocomplete="off" placeholder="Ford"></label>
+        <label>Model<input name="model" maxlength="60" autocomplete="off" placeholder="F-150"></label>
+        <label class="wide">Part you need<input name="part" maxlength="160" autocomplete="off" placeholder="Front brake pads and rotors" value="${esc(prefill)}"></label>
+      </div>
+      <datalist id="makes">${shop.makes.map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
+      <details class="vin"><summary>Have the VIN? It’s even better.</summary><label>VIN<input name="vin" maxlength="17" autocomplete="off" spellcheck="false" placeholder="17 characters, on the dash or door"></label></details>
+      <button class="btn accent lg">Check it with the counter</button>
+      <p class="finder-note">A real person matches the part and replies with price and availability${shop.delivers ? ', then you pick it up or we deliver' : ''}. You’ll sign in so you can watch it move.</p>
+    </form>`;
+  }
+
+  function body(prefill = '') {
     const state = app.hours.state();
     const closures = app.hours.upcoming(30);
     const week = weekTable(now(), config.zone, shop.hours);
@@ -66,90 +73,102 @@ export function createSite({ config, app, now, shop = SHOP }) {
     const year = new Date(now()).getUTCFullYear();
     const years = year - shop.founded;
     const days = Object.keys(shop.hours).length;
+    const photos = shop.photos ?? {};
     const facts = [
-      [`${years}+`, 'Years serving the area'],
-      [`${days} days`, 'A week, open'],
-      ['Free', 'Battery and charging tests'],
-      [shop.delivers ? 'We deliver' : 'Special orders', shop.delivers ? 'Parts to your door' : 'Not on the shelf? Ask'],
+      [`${years}+`, 'years behind the counter'],
+      [`${days} days`, 'a week, open'],
+      ['Free', 'battery and charging tests'],
+      [shop.delivers ? 'Delivered' : 'Special orders', shop.delivers ? 'to shops and driveways' : 'when it’s not on the shelf'],
     ];
-    const cards = (rows, icons = []) => `<ul class="tiles">${rows.map(([h, t], i) => `<li>${icons[i] ? svgIcon(icons[i]) : ''}<h3>${esc(h)}</h3><p>${esc(t)}</p></li>`).join('')}</ul>`;
-    const photo = existsSync(HERO_PHOTO);
-    const art = photo
-      ? `<div class="art photo"><img src="/assets/hero-photo.webp" width="1200" height="1200" alt="Auto parts at ${esc(shop.name)}" fetchpriority="high"></div>`
-      : `<div class="art"><img src="/assets/hero-art.webp" width="1200" height="1200" alt="${esc(shop.name)}" fetchpriority="high"></div>`;
+    const ownHero = existsSync(HERO_PHOTO);
+    const hero = ownHero
+      ? `<img class="hero-bg" src="/assets/hero-photo.webp" width="1200" height="1200" alt="" fetchpriority="high">`
+      : pic(photos.hero, 1600, 1000, 'hero-bg', { eager: true });
+    const [line1, line2] = shop.headline ?? ['Find the right part.', 'Get back on the road.'];
+    const towns = shop.serviceAreas.map(([st, list]) => [st, list.split(',').map((t) => t.trim()).filter(Boolean)]);
+    const credits = [...new Map([...Object.values(photos).filter((x) => x && x.id), ...(photos.backgrounds ?? [])].map((x) => [x.by, x])).keys()];
+    const findLink = (part) => `/?part=${encodeURIComponent(part)}#finder`;
     return `
 <header class="top">
   <div class="wrap bar">
     ${logoHtml(shop.name)}
-    <nav aria-label="Main"><a href="#parts">Parts</a><a href="#services">Services</a><a href="#online">Order online</a><a href="#hours">Hours</a><a href="#find">Find us</a></nav>
-    <a class="btn accent" href="${tel(shop)}">Call<span class="num">&nbsp;${esc(shop.phone)}</span></a>
+    <nav aria-label="Main"><a href="#finder">Find a part</a><a href="#parts">Parts</a><a href="#trade">For the trade</a><a href="#hours">Hours</a><a href="#find">Find us</a></nav>
+    <a class="btn ghost sm hide-sm" href="/portal/login">Sign in</a>
+    <a class="btn accent sm" href="${tel(shop)}">Call<span class="num">&nbsp;${esc(shop.phone)}</span></a>
   </div>
 </header>
 
-<section class="hero">
+<section class="hero" id="finder">
+  ${hero}
   <div class="wrap hero-grid">
-    <div>
-      <p class="pill">${esc(shop.tagline)}</p>
-      <h1>${esc(shop.name)}</h1>
-      <p class="big">Find the right part. <span>Get back on the road.</span></p>
-      <p class="lede">${esc(shop.intro)}</p>
+    <div class="hero-copy">
       <p class="open-now ${state.open ? 'is-open' : 'is-closed'}" role="status"><span class="dot" aria-hidden="true"></span>${esc(state.text)}</p>
-      <div class="actions">
-        <a class="btn accent lg" href="${tel(shop)}">Call ${esc(shop.phone)}</a>
-        <a class="btn light lg" href="/portal/login">Order parts online</a>
-        <a class="btn ghost lg" href="${esc(mapsUrl(a))}" rel="noopener">Directions</a>
-      </div>
+      <h1>${esc(shop.name)}</h1>
+      <p class="headline"><span>${esc(line1)}</span> <em>${esc(line2)}</em></p>
+      <p class="lede">${esc(shop.intro)}</p>
+      <ul class="hero-facts">${facts.map(([v, l]) => `<li><strong>${esc(v)}</strong> ${esc(l)}</li>`).join('')}</ul>
     </div>
-    ${art}
+    ${finder(prefill)}
   </div>
 </section>
 
-<section class="band" aria-label="At a glance"><div class="wrap facts">${facts.map(([v, l]) => `<div><strong>${esc(v)}</strong><span>${esc(l)}</span></div>`).join('')}</div></section>
-
-<section class="sec" id="why"><div class="wrap">
-  <header class="head"><p class="kicker">Why us</p><h2>Why shop with us</h2></header>
-  ${cards(shop.why, [ICON.target, ICON.shield, ICON.people, ICON.car])}
+<section class="sec" id="parts"><div class="wrap">
+  <header class="head"><p class="kicker">What we carry</p><h2>Parts for the car, the truck and the tractor</h2><p>Domestic and import, on the shelf or here fast. Tap one to ask for it.</p></header>
+  <ul class="featured">${shop.featured.map(([key, title, text, ask]) => `<li><a href="${esc(findLink(ask))}">${pic(photos[key], 640, 480, 'card-photo')}<span class="card-words"><strong>${esc(title)}</strong><span>${esc(text)}</span><b class="go">Ask for ${esc(ask.toLowerCase())}</b></span></a></li>`).join('')}</ul>
+  <ul class="all-parts" aria-label="Everything else we carry">${shop.categories.map(([h, t]) => `<li><a href="${esc(findLink(h))}"><strong>${esc(h)}</strong><span>${esc(t)}</span></a></li>`).join('')}</ul>
 </div></section>
 
-<section class="sec alt" id="parts"><div class="wrap">
-  <header class="head"><p class="kicker">What we carry</p><h2>Parts for cars, trucks and equipment</h2><p>Domestic and import.</p></header>
-  ${cards(shop.categories, [ICON.engine, ICON.brakes, ICON.spring, ICON.bolt, ICON.drop, ICON.pipe, ICON.gear, ICON.body])}
+<section class="sec how" id="online"><div class="wrap split">
+  <div>
+    <header class="head left"><p class="kicker">Order online</p><h2>Send it any time. Watch it come together.</h2></header>
+    <ol class="steps">
+      <li><b>1</b><div><h3>Tell us the vehicle and the part</h3><p>Add the VIN, a photo of the old part or its measurements if you have them.</p></div></li>
+      <li><b>2</b><div><h3>The counter matches it</h3><p>Someone who knows parts checks it by hand and replies with the price and when it’s ready.</p></div></li>
+      <li><b>3</b><div><h3>${shop.delivers ? 'Pick it up, or we bring it' : 'Pick it up'}</h3><p>${esc(shop.afterHours)}</p></div></li>
+    </ol>
+    <div class="actions"><a class="btn primary lg" href="#finder">Start with your vehicle</a><a class="btn outline lg" href="/portal/login">Sign in</a></div>
+  </div>
+  <figure class="tracker" aria-label="An example of how a request shows its progress">
+    <figcaption>Request #2047 · 2016 Ford F-150</figcaption>
+    <p class="tracker-part">Front brake pads and rotors</p>
+    <ol>
+      <li class="done"><span>Received</span><small>7:42 am</small></li>
+      <li class="done"><span>Found it · $186.40</span><small>8:05 am</small></li>
+      <li class="now"><span>${shop.delivers ? 'Out for delivery' : 'Ready for pickup'}</span><small>8:31 am</small></li>
+      <li><span>${shop.delivers ? 'Delivered' : 'Picked up'}</span></li>
+    </ol>
+    <p class="tracker-note">An example. Yours updates as the counter works on it.</p>
+  </figure>
 </div></section>
 
 <section class="sec dark" id="services"><div class="wrap">
-  <header class="head"><p class="kicker">More than parts</p><h2>Services at the counter</h2></header>
-  ${cards(shop.specialties, [ICON.battery, ICON.wrench, ICON.box, ICON.recycle])}
+  <header class="head"><p class="kicker">More than parts</p><h2>At the counter</h2></header>
+  <ol class="services">${shop.specialties.map(([h, t], i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><h3>${esc(h)}</h3><p>${esc(t)}</p></li>`).join('')}</ol>
 </div></section>
 
-<section class="sec" id="online"><div class="wrap split">
+<section class="sec trade" id="trade"><div class="wrap split">
   <div>
-    <header class="head left"><p class="kicker">Order online</p><h2>Send us a request any time</h2></header>
-    <ol class="steps">
-      <li><b>01</b><div><h3>Tell us what you need</h3><p>Add your vehicle, photos and measurements, or just describe the part.</p></div></li>
-      <li><b>02</b><div><h3>We find it</h3><p>We check requests as soon as we open and get back to you.</p></div></li>
-      <li><b>03</b><div><h3>${shop.delivers ? 'Pick it up or have it delivered' : 'Pick it up'}</h3><p>Watch it move from received to ready.</p></div></li>
-    </ol>
-    <div class="actions"><a class="btn primary lg" href="/portal/login">Sign in to order parts</a></div>
-    <p class="muted">No account yet? Ask at the counter or call us and we’ll send you a link.</p>
+    <header class="head left"><p class="kicker">Shops, fleets and farms</p><h2>An account for the people who fix things</h2></header>
+    <p>Mechanics, body shops and fleet managers get ${shop.professionals.map((x) => esc(x.toLowerCase())).join(', ')}. Your whole crew can send requests from their phones, and every one is on one bill.</p>
+    <ul class="checks">${shop.professionals.map((x) => `<li>${esc(x)}</li>`).join('')}<li>Your team’s requests in one place</li></ul>
+    <div class="actions"><a class="btn accent lg" href="${tel(shop)}">Ask for a trade account</a></div>
   </div>
-  <aside class="card">
-    <h3>Need parts after hours?</h3>
-    <p>${esc(shop.afterHours)}</p>
-    <p><a class="btn outline" href="/portal/login">Start a request</a></p>
-  </aside>
+  ${pic(photos.engine, 720, 900, 'trade-photo')}
 </div></section>
 
-<section class="sec pros" id="pros"><div class="wrap split">
-  <div><header class="head left"><p class="kicker">Professionals and fleets</p><h2>Built for the people who fix things</h2></header>
-    <p>Mechanics, body shops and fleet managers get ${shop.professionals.map((x) => esc(x.toLowerCase())).join(', ')}. Call us, or ask for an account.</p>
-    <div class="actions"><a class="btn accent lg" href="${tel(shop)}">Call ${esc(shop.phone)}</a></div></div>
-  <ul class="checks">${shop.professionals.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-</div></section>
+${shop.delivers ? `<section class="sec deliver" id="deliver"><div class="wrap split">
+  ${pic(photos.delivery, 720, 540, 'deliver-photo')}
+  <div>
+    <header class="head left"><p class="kicker">Delivery</p><h2>We bring it to the shop, the job or the driveway</h2></header>
+    <p>Choose delivery when you order online, or ask when you call. Outside these towns? Ask anyway; we’ll tell you straight.</p>
+    <div class="towns">${towns.map(([st, list]) => `<div><h3>${esc(st)}</h3><ul>${list.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('')}</div>
+  </div>
+</div></section>` : ''}
 
-<section class="sec alt" id="hours"><div class="wrap two">
+<section class="sec" id="hours"><div class="wrap two">
   <div class="card">
     <h2>Store hours</h2>
-    <table class="hours"><tbody>${week.map((r) => `<tr${r.today ? ' class="today"' : ''}><th scope="row">${esc(r.day)}</th><td>${esc(r.hours)}</td></tr>`).join('')}</tbody></table>
+    <table class="hours"><tbody>${week.map((r) => `<tr${r.today ? ' class="today"' : ''}><th scope="row">${esc(r.day)}${r.today ? ' <small>today</small>' : ''}</th><td>${esc(r.hours)}</td></tr>`).join('')}</tbody></table>
     ${closures.length ? `<h3>Coming up</h3><ul class="plain">${closures.map((c) => `<li><span>${esc(new Date(`${c.date}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }))}</span><span>${esc(c.open ? `${c.note ? `${c.note}: ` : ''}special hours` : c.note ? `Closed (${c.note})` : 'Closed')}</span></li>`).join('')}</ul>` : '<p class="muted">Call ahead for holiday hours.</p>'}
   </div>
   <div class="card" id="find">
@@ -158,36 +177,33 @@ export function createSite({ config, app, now, shop = SHOP }) {
     <p>${esc(shop.directions)}</p>
     <p><a href="${tel(shop)}">${esc(shop.phone)}</a> · <a href="mailto:${esc(shop.email)}">${esc(shop.email)}</a></p>
     <p><a class="btn primary" href="${esc(mapsUrl(a))}" rel="noopener">Get directions</a></p>
-    <h3>${shop.delivers ? 'Where we serve and deliver' : 'Where we serve'}</h3>
-    ${shop.delivers ? '<p>We deliver parts around our service area. Ask when you call, or choose delivery when you order online.</p>' : ''}
-    <ul class="plain">${shop.serviceAreas.map(([state2, towns]) => `<li><span><strong>${esc(state2)}</strong> ${esc(towns)}</span></li>`).join('')}</ul>
   </div>
 </div></section>
 
-<section class="sec" id="about"><div class="wrap split">
+<section class="sec alt" id="about"><div class="wrap split">
   <div>
-    <header class="head left"><p class="kicker">About us</p><h2>Since ${esc(String(shop.founded))}</h2></header>
+    <header class="head left"><p class="kicker">About us</p><h2>Behind the counter since ${esc(String(shop.founded))}</h2></header>
     <p class="story">${esc(shop.story)}</p>
   </div>
   <ul class="checks light">${shop.commitments.map(([h, t]) => `<li><strong>${esc(h)}</strong><span>${esc(t)}</span></li>`).join('')}</ul>
 </div></section>
 
-<section class="sec alt" id="faq"><div class="wrap narrow">
+<section class="sec" id="faq"><div class="wrap narrow">
   <header class="head"><p class="kicker">Good to know</p><h2>Questions</h2></header>
   <div class="faq">${shop.faq.map(([q, ans]) => `<details><summary>${esc(q)}</summary><p>${esc(ans)}</p></details>`).join('')}</div>
 </div></section>
 
 <section class="cta"><div class="wrap">
   <h2>Ready when you are</h2>
-  <p>Call the counter, stop in, or send a request online.</p>
-  <div class="actions center"><a class="btn accent lg" href="${tel(shop)}">Call ${esc(shop.phone)}</a><a class="btn ghost lg" href="/portal/login">Order parts online</a></div>
+  <p>Call the counter, stop in, or start with your vehicle and send it online.</p>
+  <div class="actions center"><a class="btn accent lg" href="#finder">Find my part</a><a class="btn ghost lg" href="${tel(shop)}">Call ${esc(shop.phone)}</a></div>
 </div></section>
 
 ${shop.showPartners ? `<section class="sec alt" id="partners"><div class="wrap"><header class="head"><h2>Shops we work with</h2></header><h3>Around town</h3>${list(shop.partners.local)}<h3>Around the region</h3>${list(shop.partners.regional)}</div></section>` : ''}
 
 <footer class="foot"><div class="wrap">
   <p><strong>${esc(shop.name)}</strong> · ${esc(a.street)}, ${esc(a.city)}, ${esc(a.state)} ${esc(a.zip)} · <a href="${tel(shop)}">${esc(shop.phone)}</a></p>
-  <p class="muted">© ${year} ${esc(shop.name)} · <a href="/staff/sign-in">Staff sign in</a></p>
+  <p class="muted">© ${year} ${esc(shop.name)} · <a href="/staff/sign-in">Staff sign in</a>${!ownHero && credits.length ? ` · Photos from <a href="https://unsplash.com/license" rel="noopener">Unsplash</a> by ${credits.map(esc).join(', ')}` : ''}</p>
 </div></footer>`;
   }
 
@@ -206,6 +222,7 @@ ${shop.showPartners ? `<section class="sec alt" id="partners"><div class="wrap">
 <meta property="og:image" content="${esc(image)}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(alt)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(description)}"><meta name="twitter:image" content="${esc(image)}"><meta name="twitter:image:alt" content="${esc(alt)}">
 <meta name="format-detection" content="telephone=yes">
+<link rel="preconnect" href="https://images.unsplash.com" crossorigin>
 <script type="application/ld+json">${jsonLd(shop, url)}</script>`;
     res.writeHead(200, {
       'content-type': 'text/html; charset=utf-8',
@@ -213,7 +230,8 @@ ${shop.showPartners ? `<section class="sec alt" id="partners"><div class="wrap">
       'content-security-policy': res.csp,
       'x-content-type-options': 'nosniff',
     });
-    res.end(zubraPage.finish(layout({ title: shop.name, fullTitle: title, who: null, body: body(), business: shop.name, head, sub: '', bodyClass: 'site', bare: true, index: true })));
+    const prefill = String(new URL(req?.url ?? '/', 'http://x').searchParams.get('part') ?? '').replace(/[\u0000-\u001f<>]+/g, ' ').slice(0, 160);
+    res.end(zubraPage.finish(layout({ title: shop.name, fullTitle: title, who: null, body: body(prefill), business: shop.name, head, sub: '', bodyClass: 'site', bare: true, index: true })));
   }
 
   const robots = () => `User-agent: *\nDisallow: /staff\nDisallow: /portal\nDisallow: /join/\nDisallow: /hello/\nDisallow: /badge/\nDisallow: /d/\nAllow: /\n${base() ? `Sitemap: ${base()}/sitemap.xml\n` : ''}`;
