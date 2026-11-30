@@ -153,7 +153,7 @@ export function createSite({ config, app, now, shop = SHOP }) {
     <ul class="checks">${shop.professionals.map((x) => `<li>${esc(x)}</li>`).join('')}<li>Your team’s requests in one place</li></ul>
     <div class="actions"><a class="btn accent lg" href="${tel(shop)}">Ask for a trade account</a></div>
   </div>
-  ${pic(photos.engine, 720, 900, 'trade-photo')}
+  ${pic(photos.trade, 720, 900, 'trade-photo')}
 </div></section>
 
 ${shop.delivers ? `<section class="sec deliver" id="deliver"><div class="wrap split">
