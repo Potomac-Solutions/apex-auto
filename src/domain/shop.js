@@ -1,9 +1,10 @@
+import { configurePreview, darker, previewable } from '../web/preview.js';
 // What the public page and the app's opening hours say about the shop. Edit this file to change them.
 // (Holiday closures are not here: managers add those from the Hours page.)
 //
 // Apex Auto Supply is a fictional business: swap in a real shop's details and the whole page follows.
 
-export const SHOP = Object.freeze({
+const BASE_SHOP = Object.freeze({
   name: 'Apex Auto Supply',
   tagline: 'Your neighborhood auto parts store',
   founded: 2003,
@@ -64,4 +65,11 @@ export const SHOP = Object.freeze({
     ['Pennsylvania', 'Elm Grove, Lakemont, Orchard Park, Pine Ridge, Westbrook, Kingsley, Harlan'],
   ],
   partners: { local: [], regional: [] },
+});
+
+// A Potomac Solutions preview (src/web/preview.js) shows a visitor's own business in these words.
+export const SHOP = previewable('SHOP', BASE_SHOP);
+configurePreview({
+  overrides: (b, c) => ({ SHOP: { name: b.name, tagline: c.heroTitle, intro: c.intro, story: c.aboutText } }),
+  css: (b) => `:root{--navy:${darker(b.colorValue, 0.5)};--primary:${b.colorValue};--ring:${b.colorValue}}`,
 });
