@@ -84,3 +84,7 @@ Inventory and ordering (the POS stays the source of truth), telephony integratio
 Customers can send requests, measurements and photos online and follow updates. See [docs/portal.md](docs/portal.md).
 The shop's public page and opening hours: see [docs/site.md](docs/site.md).
 Scanning the special-order notebook by photo: see [docs/orders.md](docs/orders.md). Customer import and specialty jobs: [docs/import-and-jobs.md](docs/import-and-jobs.md).
+
+## Previews from Your Place
+
+[potomac.solutions/your-place/](https://potomac.solutions/your-place/) can show a visitor their own business on this demo. It makes a short-lived, signed link: this app's address plus `?preview=<token>`. `preview.js` checks the token with `potomac.solutions/api/preview` (set `PREVIEW_API` to point elsewhere), keeps it in a cookie, and for that visitor reads their business's name, town, colour and wording (written by Claude) in place of the demo's. A banner says it's a preview and has a "Show the original" link (`/preview/off`). The demo's own data, sign-ins and orders are the same for everyone, and nothing the visitor does is sent anywhere. Without a token, or once it expires, the demo is unchanged.

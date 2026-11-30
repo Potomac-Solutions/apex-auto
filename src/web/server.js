@@ -40,6 +40,7 @@ import { overviewRoutes } from './pages/overview.js';
 import { ROLES } from '../domain/permissions.js';
 import { lockedStaff, staffSignIn } from '../demo.js';
 import { esc } from './html.js';
+import { withPreview } from './preview.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(here, '..', '..', 'public');
@@ -378,13 +379,13 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     }
   }
 
-  const server = createServer((req, res) => {
+  const server = createServer((req, res) => withPreview(req, res, (req, res) => {
     handle(req, res).catch((error) => {
       log.error('request failed', error);
       if (!res.headersSent) res.writeHead(500, { 'content-type': 'text/plain' });
       res.end('Something went wrong.');
     });
-  });
+  }));
   // Photos and links go when a call has been closed for a while.
   const days = config.photoRetentionDays ?? 90;
   const purge = () => { try { app.details.purge(days); } catch (error) { log.error('photo purge failed', error); } };
