@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { freshApp, ann, bob, manager } from './helpers.js';
+import { freshApp, ann, bob, manager, owner } from './helpers.js';
 import { readVin, matchVehicles, drivetrainOf, engineLabel } from '../src/domain/vehicle.js';
 import { cleanCandidates, looksLikePartNumber, numberKey, termKey } from '../src/domain/parts.js';
 import { buildRequest, createAi } from '../src/infra/ai.js';
@@ -289,4 +289,44 @@ test('customers keep their vehicles: one per VIN, newest used first', () => {
   assert.equal(app.vehicles.saveFor(ann, 999, spec).error, 'customer');
   assert.ok(app.vehicles.removeFor(ann, a.id).ok);
   assert.equal(app.vehicles.forCustomer(ann, c.id).vehicles.length, 1);
+});
+
+test('AI: an answer the API split at its citations is read whole, and the preamble before the search is skipped', async () => {
+  const url = 'https://www.napaonline.com/p/NCP2691085';
+  const body = { stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 }, content: [
+    { type: 'text', text: 'I’ll look that up {first}.' },
+    { type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'water pump' } },
+    { type: 'web_search_tool_result', tool_use_id: 's1', content: [{ type: 'web_search_result', url, title: 'Water pump' }] },
+    { type: 'text', text: '{"candidates":[{"brand":"NAPA","partNumber":"NCP 2691085","description":"' },
+    { type: 'text', text: 'Water pump with gasket', citations: [{ type: 'web_search_result_location', url }] },
+    { type: 'text', text: `","fitment":"5.3L","confidence":"high","sourceUrl":"${url}"}],"note":""}` },
+  ] };
+  const ai = createAi({ apiKey: 'k', fetcher: async () => json(body) });
+  const r = await ai.suggest({ vehicle: { year: 2015, make: 'Chevrolet', model: 'Silverado 1500' }, term: 'water pump' });
+  assert.equal(r.candidates.length, 1);
+  assert.equal(r.candidates[0].description, 'Water pump with gasket');
+  assert.equal(r.candidates[0].confidence, 'high');
+});
+
+test('AI: an answer cut off at the token limit is a bad answer that says so', async () => {
+  const ai = createAi({ apiKey: 'k', fetcher: async () => json({ stop_reason: 'max_tokens', usage: {}, content: [{ type: 'text', text: '{"candidates":[{"brand":"NA' }] }) });
+  await assert.rejects(ai.suggest({ vehicle: { year: 2015, make: 'Chevrolet', model: 'Silverado 1500' }, term: 'x' }), { code: 'bad-answer', detail: 'cut off' });
+});
+
+test('AI model: an owner picks it, it is used on the next call, staff cannot change it', async () => {
+  let sent;
+  const fetcher = async (u, init) => { sent = JSON.parse(init.body); return json({ stop_reason: 'end_turn', usage: {}, content: [{ type: 'text', text: '{"candidates":[],"note":""}' }] }); };
+  const { app } = freshApp({ fetcher, ai: { apiKey: 'k', model: 'claude-haiku-5-5', webSearch: false } });
+  const ask = () => app.ai.suggest({ vehicle: { year: 2015, make: 'Chevrolet', model: 'Silverado 1500' }, term: 'x' });
+  await ask();
+  assert.equal(sent.model, 'claude-haiku-5-5');
+  assert.equal(app.aiModel.choose(ann, 'claude-opus-5-5').error, 'forbidden');
+  assert.equal(app.aiModel.choose(owner, 'gpt-whatever').error, 'unknown-model');
+  assert.ok(app.aiModel.choose(owner, 'claude-sonnet-5-5').ok);
+  await ask();
+  assert.equal(sent.model, 'claude-sonnet-5-5');
+  assert.equal(app.ai.model, 'claude-sonnet-5-5');
+  assert.ok(app.aiModel.choose(owner, '').ok, 'back to the host default');
+  assert.equal(app.ai.model, 'claude-haiku-5-5');
+  assert.ok(app.audit.recent(10).some((e) => e.action === 'system.ai-model'));
 });

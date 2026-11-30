@@ -29,6 +29,26 @@ export const aiWords = (code) => SAYS[code] ?? SAYS.failed;
 
 const API = 'https://api.anthropic.com/v1/messages';
 
+/** Models an owner can pick on the System page, cheapest first. The first is the default. */
+export const AI_MODELS = Object.freeze([
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', note: 'Fastest and cheapest. Fine for common parts.' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', note: 'Better at finding the right catalogue page. About 3× the cost.' },
+  { id: 'claude-opus-5-5', label: 'Opus 5.5', note: 'Most thorough, slowest. About 5× the cost of Haiku.' },
+]);
+
+/**
+ * The answer's own words. With web search on, the API splits the answer into several text blocks
+ * wherever it cites a page, sometimes in the middle of a JSON string, so the pieces are joined with
+ * nothing between them. Only the text after the last search is the answer; anything before it is
+ * the model saying what it's about to look up.
+ */
+export function answerText(content = []) {
+  let last = -1;
+  content.forEach((b, i) => { if (b?.type !== 'text') last = i; });
+  const after = content.slice(last + 1).filter((b) => b?.type === 'text').map((b) => b.text).join('');
+  return after.includes('{') ? after : content.filter((b) => b?.type === 'text').map((b) => b.text).join('');
+}
+
 /** The only things that leave this server about a lookup. Exported so a test can read exactly what is sent. */
 export function buildRequest({ vehicle = {}, term = '', number = '' }, { brands }) {
   const v = {};
@@ -42,7 +62,11 @@ You get a JSON request describing a vehicle and either a part needed or a part n
 
 Give up to 5 candidate part numbers the store could sell, preferring these lines: ${brands.join(', ')} (Balkamp is NAPA's own brand; NAPA's own numbers count too). For a cross-reference, give equivalent parts in those lines.
 
-If part_needed looks like "bearing id25 od52 w15 mm", the numbers are measurements in millimetres (id inner diameter, od outer diameter, w width, len length, bore, shaft; ribs is a count) and there is no vehicle: identify standard parts with those dimensions.\n\nNever invent a part number. Use web search to find the number on a catalogue page and give that page as sourceUrl. If you can't find or verify a number, return fewer candidates, or none, with confidence "low". Say in "fitment" anything that decides whether it fits (engine, position, trim, production dates).
+If part_needed looks like "bearing id25 od52 w15 mm", the numbers are measurements in millimetres (id inner diameter, od outer diameter, w width, len length, bore, shaft; ribs is a count) and there is no vehicle: identify standard parts with those dimensions.\n\nNever invent a part number. Use web search to find the number on a catalogue page and give that page as sourceUrl. Any parts catalogue page that shows the number for this vehicle counts as a source: the brand's own site, napaonline.com, or a retailer's catalogue such as rockauto.com. If you can't find or verify a number, return fewer candidates, or none, with confidence "low". Say in "fitment" anything that decides whether it fits (engine, position, trim, production dates).
+
+If the vehicle has no engine (or no drivetrain) and the part differs by engine, don't return nothing. Find which engines that year and model came with, and give a verified candidate for each, naming the engine first in "fitment" (for example "5.4L V8 only"), with confidence at most "medium". List the engines in "note" so the counter knows to ask the customer which one.
+
+Keep "note" to one or two short sentences, written for the person at the counter.
 
 Reply with ONLY a JSON object, no other text:
 {"candidates":[{"brand":"","partNumber":"","description":"","fitment":"","confidence":"low|medium|high","sourceUrl":""}],"note":""}`;
@@ -74,11 +98,15 @@ In "questions" list up to 3 short things the customer should measure or photogra
 Reply with ONLY a JSON object, no other text:
 {"type":"","confidence":"low|medium|high","markings":[""],"unit":"mm","values":{"fieldKey":{"value":"","source":"printed"}},"questions":[""],"note":""}`;
 
-export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = globalThis.fetch, webSearch = true, domains = [], brands = ['NAPA', 'Balkamp', 'Dorman'], timeoutMs = 45_000, log } = {}) {
+export function createAi({ apiKey = '', model: fallbackModel = AI_MODELS[0].id, getModel = () => '', fetcher = globalThis.fetch, webSearch = true, domains = [], brands = ['NAPA', 'Balkamp', 'Dorman'], timeoutMs = 45_000, log } = {}) {
   const enabled = Boolean(apiKey);
+  // An owner's choice on the System page wins over AI_MODEL, which wins over the default.
+  const base = fallbackModel || AI_MODELS[0].id;
+  const current = () => { try { return getModel() || base; } catch { return base; } };
   return {
     enabled,
-    model,
+    get model() { return current(); },
+    defaultModel: base,
 
     /** Ask for one word, to prove the key and the model work. Never throws: `{ ok }` or `{ error, status, detail }` in the service's own words. */
     async check() {
@@ -86,7 +114,7 @@ export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = gl
       try {
         const response = await fetcher(API, { method: 'POST', signal: AbortSignal.timeout(20_000),
           headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-          body: JSON.stringify({ model, max_tokens: 5, messages: [{ role: 'user', content: 'Reply with the word OK.' }] }) });
+          body: JSON.stringify({ model: current(), max_tokens: 5, messages: [{ role: 'user', content: 'Reply with the word OK.' }] }) });
         if (response.ok) return { ok: true, status: response.status };
         const text = await response.text().catch(() => '');
         let detail = text.slice(0, 300);
@@ -100,18 +128,20 @@ export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = gl
     /** Candidates for a request, made safe, plus what it cost. Throws AiError. */
     async suggest(request) {
       if (!enabled) throw new AiError('off', SAYS.off);
-      const tools = webSearch ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3, ...(domains.length ? { allowed_domains: domains } : {}) }] : undefined;
+      const tools = webSearch ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5, ...(domains.length ? { allowed_domains: domains } : {}) }] : undefined;
       const messages = [{ role: 'user', content: JSON.stringify(buildRequest(request, { brands })) }];
       const usage = { input: 0, output: 0, searches: 0 };
       const pages = new Set();
+      const model = current();
       let text = '';
-      for (let turn = 0; turn < 3; turn += 1) {
+      let stop = '';
+      for (let turn = 0; turn < 4; turn += 1) {
         let response;
         try {
           response = await fetcher(API, {
             method: 'POST',
             headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-            body: JSON.stringify({ model, max_tokens: 1500, system: SYSTEM(brands), messages, ...(tools ? { tools } : {}) }),
+            body: JSON.stringify({ model, max_tokens: 4000, system: SYSTEM(brands), messages, ...(tools ? { tools } : {}) }),
             signal: AbortSignal.timeout(timeoutMs),
           });
         } catch (error) {
@@ -130,8 +160,9 @@ export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = gl
         for (const block of body.content ?? []) {
           if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) for (const r of block.content) if (typeof r?.url === 'string') pages.add(r.url);
         }
-        text = (body.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-        if (body.stop_reason !== 'pause_turn') break;
+        text = answerText(body.content ?? []);
+        stop = body.stop_reason ?? '';
+        if (stop !== 'pause_turn') break;
         messages.push({ role: 'assistant', content: body.content }); // the API paused a long search turn: carry on
       }
       const start = text.indexOf('{');
@@ -140,8 +171,11 @@ export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = gl
       try {
         parsed = JSON.parse(text.slice(start, end + 1));
       } catch {
-        throw new AiError('bad-answer', SAYS['bad-answer'], text.slice(0, 200));
+        // Logged so a bad answer can be read in the host's logs, not just counted.
+        log?.warn('ai answer unusable', { model, stop, text: text.slice(0, 500) });
+        throw new AiError('bad-answer', SAYS['bad-answer'], stop === 'max_tokens' ? 'cut off' : text.slice(0, 200));
       }
+      if (!Array.isArray(parsed?.candidates) || !parsed.candidates.length) log?.info?.('ai found nothing', { model, searches: usage.searches, note: String(parsed?.note ?? '').slice(0, 500) });
       return { candidates: cleanCandidates(parsed?.candidates, { pages }), note: typeof parsed?.note === 'string' ? parsed.note.replace(/\s+/g, ' ').slice(0, 300) : '', usage };
     },
     /** Look at up to three photos of a part. Returns the raw reading, to be cleaned by the caller. Throws AiError. */
@@ -153,7 +187,7 @@ export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = gl
           method: 'POST',
           headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
           body: JSON.stringify({
-            model, max_tokens: 1200, system: PART_SYSTEM(),
+            model: current(), max_tokens: 1200, system: PART_SYSTEM(),
             messages: [{ role: 'user', content: [...images.slice(0, 3).map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: Buffer.from(i.bytes).toString('base64') } })), { type: 'text', text: 'What is this part?' }] }],
           }),
           signal: AbortSignal.timeout(timeoutMs),
@@ -169,7 +203,7 @@ export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = gl
         throw new AiError(code, SAYS[code], `${response.status}`);
       }
       const body = await response.json();
-      const reply = (body.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+      const reply = answerText(body.content ?? []);
       try {
         return { reading: JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)), usage: { input: body.usage?.input_tokens ?? 0, output: body.usage?.output_tokens ?? 0 } };
       } catch {
@@ -185,7 +219,7 @@ export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = gl
           method: 'POST',
           headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
           body: JSON.stringify({
-            model, max_tokens: 4000, system: SHEET_SYSTEM,
+            model: current(), max_tokens: 4000, system: SHEET_SYSTEM,
             messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: mime, data: Buffer.from(bytes).toString('base64') } }, { type: 'text', text: 'Read this page.' }] }],
           }),
           signal: AbortSignal.timeout(timeoutMs),
@@ -201,7 +235,7 @@ export function createAi({ apiKey = '', model = 'claude-haiku-5-5', fetcher = gl
         throw new AiError(code, SAYS[code], `${response.status}`);
       }
       const body = await response.json();
-      const reply = (body.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+      const reply = answerText(body.content ?? []);
       try {
         return { reading: JSON.parse(reply.slice(reply.indexOf('{'), reply.lastIndexOf('}') + 1)), usage: { input: body.usage?.input_tokens ?? 0, output: body.usage?.output_tokens ?? 0 } };
       } catch {

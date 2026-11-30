@@ -69,6 +69,24 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
     res.writeHead(status, headers(res, cookie ? { 'set-cookie': cookie } : {}));
     res.end(p.finish(layout({ title, who: null, body, business: config.business, script, customer: true, ...bar })));
   }
+  // A request started from the public page's part finder (/order), kept in a short cookie so it
+  // survives signing in and fills in the new-request form. Two hours; cleared once it's sent.
+  const DRAFT = 'parts_draft';
+  const cleanDraft = (raw = {}) => {
+    const text = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+    const year = /^(19[5-9]\d|20\d\d)$/.test(String(raw.year ?? '').trim()) ? String(raw.year).trim() : '';
+    const vin = String(raw.vin ?? '').toUpperCase().replace(/[^A-HJ-NPR-Z0-9]/g, '').slice(0, 17);
+    const draft = { year, make: text(raw.make, 40), model: text(raw.model, 60), part: text(raw.part, 160), vin };
+    return Object.values(draft).some(Boolean) ? draft : null;
+  };
+  const readDraft = (req) => {
+    const value = (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${DRAFT}=`))?.slice(DRAFT.length + 1);
+    if (!value) return null;
+    try { return cleanDraft(JSON.parse(Buffer.from(value, 'base64url').toString('utf8'))); } catch { return null; }
+  };
+  const draftCookie = (draft) => `${DRAFT}=${Buffer.from(JSON.stringify(draft)).toString('base64url')}; Path=/; HttpOnly; SameSite=Lax; Max-Age=7200${config.production ? '; Secure' : ''}`;
+  const clearDraft = () => `${DRAFT}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${config.production ? '; Secure' : ''}`;
+  const draftLine = (d) => [d.part, [d.year, d.make, d.model].filter(Boolean).join(' ')].filter(Boolean).join(' for a ');
   const go = (res, where, cookie = null) => { res.writeHead(303, { location: where, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer', ...(cookie ? { 'set-cookie': cookie } : {}) }); res.end(); };
   const json = (res, status, value) => { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }); res.end(JSON.stringify(value)); };
   const flash = (q) => {
@@ -99,11 +117,13 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
     return `<p class="flash" role="status">${esc(state.text.replace(/^Closed(?: today \([^)]*\))?\.\s*Opens/, 'We’re closed. We’ll see this when we open').replace(/\.$/, ''))}. For something urgent, call ${esc(SHOP.phone)}.</p>`;
   }
 
-  function newRequest(acct, q) {
+  function newRequest(acct, q, draft = null) {
+    const d = draft ?? {};
+    const val = (v) => (v ? ` value="${esc(v)}"` : '');
     return `<div class="head"><h1>New request</h1><a class="btn" href="/portal">Back</a></div>${flash(q)}${hoursNote()}
       <form class="panel stack" method="post" action="/portal/requests">
         <label>What kind of job is it?<select name="service"><option value="">Parts</option>${SERVICE_TYPES().map((x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select></label>
-        <label>What do you need?<textarea name="request" rows="3" maxlength="500" required placeholder="Water pump for a 2015 John Deere 5075E"></textarea></label>
+        <label>What do you need?<textarea name="request" rows="3" maxlength="500" required placeholder="Water pump for a 2015 John Deere 5075E">${esc(d.part ?? '')}</textarea></label>
         <label>Part numbers, if you have them<input name="partNumbers" maxlength="200" autocomplete="off"></label>
         <div class="two"><label>Quantity<input name="quantity" inputmode="numeric" maxlength="4" value="1"></label>
         <label>When<select name="needed"><option value="">No rush</option><option value="week">This week</option><option value="today">Today</option></select></label></div>
@@ -112,10 +132,10 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
           <label>Town<select name="deliveryTown"><option value="">Choose a town…</option>${deliveryTowns().map((t) => `<option value="${esc(t.value)}">${esc(t.value)}</option>`).join('')}<option value="Somewhere else">Somewhere else</option></select></label>
           <label>Address<textarea name="deliveryAddress" rows="2" maxlength="200"></textarea></label>
           <label>Where to leave it, or who to ask for<input name="deliveryNote" maxlength="200"></label></details>
-        <details><summary>Vehicle or machine</summary><div class="two">
-          <label>Year<input name="year" inputmode="numeric" maxlength="4"></label><label>Make<input name="make" maxlength="60"></label>
-          <label>Model<input name="model" maxlength="80"></label><label>Engine<input name="engine" maxlength="80"></label></div>
-          <label>VIN<input name="vin" maxlength="20" autocomplete="off"></label></details>
+        <details${d.year || d.make || d.model || d.vin ? ' open' : ''}><summary>Vehicle or machine</summary><div class="two">
+          <label>Year<input name="year" inputmode="numeric" maxlength="4"${val(d.year)}></label><label>Make<input name="make" maxlength="60"${val(d.make)}></label>
+          <label>Model<input name="model" maxlength="80"${val(d.model)}></label><label>Engine<input name="engine" maxlength="80"></label></div>
+          <label>VIN<input name="vin" maxlength="20" autocomplete="off"${val(d.vin)}></label></details>
         <p class="muted">After you send it you can add the details and photos.</p><button class="btn primary">Send request</button></form>`;
   }
 
@@ -163,7 +183,7 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
       const hello = /^\/hello\/([A-Za-z0-9_-]{20,80})$/.exec(p);
       const badge = /^\/badge\/([A-Za-z0-9_-]{20,80})$/.exec(p);
       const welcome = /^\/welcome\/([A-Za-z0-9_-]{20,80})(?:\/(passkey-options|passkey))?$/.exec(p);
-      const known = welcome || hello || badge || ['/portal/login/password', '/portal/passkey-options', '/portal/passkey'].includes(p) || p === '/portal/code' || m || verify || rq || removal || ['/portal', '/portal/login', '/portal/sign-out', '/portal/requests', '/portal/requests/new', '/portal/team', '/portal/team/invite', '/portal/account', '/portal/account/avatar', '/portal/account/avatar/remove', '/portal/avatar'].includes(p);
+      const known = welcome || hello || badge || ['/portal/login/password', '/portal/passkey-options', '/portal/passkey'].includes(p) || p === '/portal/code' || m || verify || rq || removal || ['/order', '/portal', '/portal/login', '/portal/sign-out', '/portal/requests', '/portal/requests/new', '/portal/team', '/portal/team/invite', '/portal/account', '/portal/account/avatar', '/portal/account/avatar/remove', '/portal/avatar'].includes(p);
       if (!known) return false;
       if (!any.take(ip)) { json(res, 429, { error: 'slow-down' }); return true; }
       const q = url.searchParams;
@@ -284,7 +304,8 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
           if (r.error) return fail(res, '/portal/login', r), true;
           return sentPage(res, nonce, 'Check your email', 'If that address has an account, a sign-in link is on its way. It works once, for 30 minutes.'), true;
         }
-        page(res, nonce, 200, 'Sign in', `<div class="head"><h1>Sign in</h1></div>${flash(q)}
+        const waiting = readDraft(req);
+        page(res, nonce, 200, 'Sign in', `<div class="head"><h1>Sign in</h1></div>${flash(q)}${waiting ? `<p class="flash done" role="status">Your request${draftLine(waiting) ? ` (${esc(draftLine(waiting))})` : ''} is saved. Sign in and it’ll be filled in for you.</p>` : ''}
           ${demo ? guestSignIn(esc) : ''}<section class="panel stack" data-passkey-login hidden><button type="button" class="btn primary" data-passkey-start>Sign in with a passkey</button><p class="flash problem" role="alert" data-passkey-problem hidden></p></section>
           <form class="panel stack" method="post" action="/portal/login/password"><h2>Username and password</h2><label>Username<input name="username" maxlength="40" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
           <label>Password<input name="password" type="password" maxlength="200" required autocomplete="current-password"></label><button class="btn">Sign in</button></form>
@@ -314,6 +335,13 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
       }
 
       // ---- signed in
+      // The public page's part finder: keep what they typed, then sign in (or go straight to the form).
+      if (p === '/order' && !posting) {
+        const draft = cleanDraft(Object.fromEntries(q));
+        const signedIn = app.portal.session(cookieOf(req));
+        if (!draft) return go(res, signedIn ? '/portal/requests/new' : '/portal/login'), true;
+        return go(res, signedIn ? '/portal/requests/new' : '/portal/login?draft=1', draftCookie(draft)), true;
+      }
       const acct = app.portal.session(cookieOf(req));
       if (!acct) {
         if (p.startsWith('/portal/requests/') && /\/photo$/.test(p)) { json(res, 401, { error: 'signed-out' }); return true; }
@@ -335,13 +363,14 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
         go(res, '/portal/login', clearCookie());
         return true;
       }
+      if (p === '/portal' && !posting && readDraft(req) && !q.get('ok')) return go(res, '/portal/requests/new'), true;
       if (p === '/portal' && !posting) return page(res, nonce, 200, 'Requests', dashboard(acct, q), { acct }), true;
-      if (p === '/portal/requests/new' && !posting) return page(res, nonce, 200, 'New request', newRequest(acct, q), { acct }), true;
+      if (p === '/portal/requests/new' && !posting) return page(res, nonce, 200, 'New request', newRequest(acct, q, readDraft(req)), { acct }), true;
       if (p === '/portal/requests' && posting) {
         const f = (k) => form.get(k) ?? '';
         const r = app.portal.createRequest(acct, { request: f('request'), partNumbers: f('partNumbers'), quantity: f('quantity'), needed: f('needed'), fulfilment: f('fulfilment'), deliveryTown: f('deliveryTown'), deliveryAddress: f('deliveryAddress'), deliveryNote: f('deliveryNote'), service: f('service'), year: f('year'), make: f('make'), model: f('model'), engine: f('engine'), vin: f('vin') });
         if (r.error) return fail(res, '/portal/requests/new', r), true;
-        go(res, `/portal/requests/${r.id}?ok=sent${r.service ? `&type=${r.service}` : ''}`);
+        go(res, `/portal/requests/${r.id}?ok=sent${r.service ? `&type=${r.service}` : ''}`, readDraft(req) ? clearDraft() : null);
         return true;
       }
       if (p === '/portal/avatar' && !posting) {

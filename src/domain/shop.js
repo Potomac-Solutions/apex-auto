@@ -1,9 +1,10 @@
+import { configurePreview, darker, previewable } from '../web/preview.js';
 // What the public page and the app's opening hours say about the shop. Edit this file to change them.
 // (Holiday closures are not here: managers add those from the Hours page.)
 //
 // Apex Auto Supply is a fictional business: swap in a real shop's details and the whole page follows.
 
-export const SHOP = Object.freeze({
+const BASE_SHOP = Object.freeze({
   name: 'Apex Auto Supply',
   tagline: 'Your neighborhood auto parts store',
   founded: 2003,
@@ -23,6 +24,34 @@ export const SHOP = Object.freeze({
     sat: [450, 1020],
     sun: [540, 960],
   }),
+  // The hero's two lines: what the shop promises, then how.
+  headline: ['The right part,', 'the first time.'],
+  // Photos, all free to use under the Unsplash License (unsplash.com/license). `id` is the photo's
+  // address on images.unsplash.com; swap in the shop's own pictures by replacing these.
+  photos: {
+    hero: { id: 'photo-1727893304219-063d142ce6f3', alt: 'A car up on a lift in a repair shop', by: 'Mehmet Talha Onuk' },
+    brakes: { id: 'photo-1778087432647-b84c500cc302', alt: 'A car wheel with red brake calipers', by: 'Osmany M Leyva Aldana' },
+    electrical: { id: 'photo-1597766338171-86c9b5ce0c6c', alt: 'Battery cables on a car battery', by: 'Daniel, bestjumpstarterreview.com' },
+    engine: { id: 'photo-1771340012319-0b4fca008b54', alt: 'A mechanic working on a car engine', by: 'Dextar Studio' },
+    trucks: { id: 'photo-1554231316-a53dbe28b257', alt: 'A black pickup truck on a snowy road', by: 'Wesley Tingey' },
+    delivery: { id: 'photo-1547269257-ee55681ca2cd', alt: 'A silver crew cab pickup on the road', by: 'Ken Wyatt' },
+    // Behind the staff sign-in and other plain pages (public/background.js).
+    backgrounds: [
+      { id: 'photo-1509510779868-337c9f58ad54', by: 'Peter Pryharski' },
+      { id: 'photo-1547269257-ee55681ca2cd', by: 'Ken Wyatt' },
+      { id: 'photo-1554231316-a53dbe28b257', by: 'Wesley Tingey' },
+      { id: 'photo-1727893304219-063d142ce6f3', by: 'Mehmet Talha Onuk' },
+    ],
+  },
+  // Four kinds of part shown with a photo; every category is still listed beside them.
+  featured: [
+    ['brakes', 'Brakes', 'Pads, rotors, calipers and hardware, matched to your vehicle.', 'Brake pads and rotors'],
+    ['electrical', 'Batteries and electrical', 'Free battery and charging tests, and the starter or alternator if it’s not the battery.', 'Battery'],
+    ['engine', 'Engine and maintenance', 'Filters, plugs, belts, gaskets and the oil to go with them.', 'Oil change kit'],
+    ['trucks', 'Trucks and SUVs', 'Heavy-duty parts for the work truck and the family hauler.', 'Front brake pads'],
+  ],
+  // Makes offered in the part finder; anything else can be typed.
+  makes: ['Acura', 'Audi', 'BMW', 'Buick', 'Cadillac', 'Chevrolet', 'Chrysler', 'Dodge', 'Ford', 'GMC', 'Honda', 'Hyundai', 'Infiniti', 'Jeep', 'Kia', 'Lexus', 'Lincoln', 'Mazda', 'Mercedes-Benz', 'Mitsubishi', 'Nissan', 'Ram', 'Subaru', 'Tesla', 'Toyota', 'Volkswagen', 'Volvo', 'John Deere', 'Kubota'],
   intro: 'Apex Auto Supply is your source for quality parts, honest advice and fast answers. Whether you’re a weekend DIYer, a working mechanic or a fleet manager, we’ll help you find the right part the first time.',
   why: [
     ['Right part, first time', 'Bring your VIN, plate or the old part and we’ll match it.'],
@@ -64,4 +93,11 @@ export const SHOP = Object.freeze({
     ['Pennsylvania', 'Elm Grove, Lakemont, Orchard Park, Pine Ridge, Westbrook, Kingsley, Harlan'],
   ],
   partners: { local: [], regional: [] },
+});
+
+// A Potomac Solutions preview (src/web/preview.js) shows a visitor's own business in these words.
+export const SHOP = previewable('SHOP', BASE_SHOP);
+configurePreview({
+  overrides: (b, c) => ({ SHOP: { name: b.name, tagline: c.heroTitle, headline: [c.heroTitle, c.heroEm], intro: c.intro, story: c.aboutText } }),
+  css: (b) => `:root{--graphite:${darker(b.colorValue, 0.6)};--steel:${darker(b.colorValue, 0.45)};--steel-2:${darker(b.colorValue, 0.35)};--primary:${b.colorValue};--ring:${b.colorValue}}`,
 });

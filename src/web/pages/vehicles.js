@@ -27,6 +27,7 @@ export function answerData(ctx, s, { problem = '' } = {}) {
   return {
     answers: (s.results ?? []).map((a) => ({ id: a.id, brand: a.brand, partNumber: a.partNumber, description: a.description ?? '', notes: a.notes ?? '', sourceUrl: a.sourceUrl ?? '', kind: a.confirmed ? 'confirmed' : a.source === 'staff' ? 'staff' : 'ai', worked: a.worked ?? 0, failed: a.failed ?? 0, mine: a.mine ?? '' })),
     origin: s.aiAsked ? 'ai' : s.fromMemory ? 'memory' : '',
+    note: s.aiAsked ? (s.note ?? '') : '', // what the AI said about its search, such as which engines to ask about
     problem: problem || (s.aiError && !s.aiAsked ? say(s.aiError) : ''),
     again: Boolean(s.canAskAi && !s.aiAsked),
     term: s.term || s.number || '',

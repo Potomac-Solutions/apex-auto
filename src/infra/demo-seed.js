@@ -1,6 +1,7 @@
 // The public demo's data: three staff sign-ins, a parts catalog, regulars, three weeks of calls
-// (answered, quoted, sold, parked, finished) and a few still open today, and one customer with an
-// online account. Everything is made up, and everything is dated relative to now, so the reports
+// (answered, quoted, sold, parked, finished) and a few still open today, one customer with an
+// online account and requests at every stage, deliveries on the board, and parts the counter has
+// already taught the finder. Everything is made up, and everything is dated relative to now, so the reports
 // and the queue always look like a store that has been working.
 //
 //   seedDemo({ db })   on an empty, migrated database
@@ -213,6 +214,49 @@ export async function seedDemo({ db, now = Date.now(), log = () => {} } = {}) {
   if (invite.error) throw new Error(`portal invite: ${invite.error}`);
   const joined = await app.portal.people.joinWithPassword(invite.token, { name: DEMO.customer.name, username: DEMO.customer.username, password: DEMO.customer.password });
   if (joined.error) throw new Error(`portal join: ${joined.error}`);
+
+  // ---- the customer's online requests, one at each stage, so the portal and the delivery board have something to show ----
+  const acct = app.portal.session(joined.session.token);
+  if (!acct) throw new Error('portal session');
+  const fleet = (ago, input) => { clock.t = nowMs - ago; const r = app.portal.createRequest(acct, input); if (r.error) throw new Error(`portal request: ${r.error}`); return r.id; };
+  const town = 'Fairview, OH';
+  const yard = { deliveryTown: town, deliveryAddress: '418 Industrial Parkway, Fairview, OH', deliveryNote: 'Back gate, ask for Riley.' };
+  const delivered = fleet(26 * HOUR, { request: 'Battery for truck 7, it won’t hold a charge', year: '2016', make: 'Ram', model: '2500', engine: '6.7L Cummins', quantity: '1', fulfilment: 'deliver', ...yard });
+  const onTheWay = fleet(3 * HOUR, { request: 'Front brake pads and rotors', year: '2019', make: 'Ford', model: 'F-150', engine: '5.0L', quantity: '1', needed: 'today', fulfilment: 'deliver', ...yard });
+  const waiting = fleet(25 * MIN, { request: 'Serpentine belt and tensioner', year: '2017', make: 'Ram', model: '1500', engine: '5.7L', quantity: '1', needed: 'week', fulfilment: 'pickup' });
+  const deliver = async (id, by, item, steps, gap) => {
+    clock.t += 4 * MIN;
+    app.calls.claim(by, id);
+    if (item) app.calls.addItem(by, id, itemIds.get(item), 1);
+    app.delivery.set(by, id, { town, address: yard.deliveryAddress, note: yard.deliveryNote });
+    for (const step of steps) { clock.t += gap; await app.delivery.status(by, id, step, { origin: 'https://example.invalid' }); }
+  };
+  clock.t = nowMs - 26 * HOUR;
+  await deliver(delivered, who.staff, 'BT-65', ['ready', 'out', 'delivered'], 40 * MIN);
+  clock.t = nowMs - 3 * HOUR;
+  await deliver(onTheWay, who.staff, 'BP-1210', ['ready', 'out'], 35 * MIN);
+  void waiting; // left for the counter: it shows on Today as a web request
+
+  // ---- a shop's phone order waiting to go out, so the delivery board has more than one stop ----
+  clock.t = nowMs - 70 * MIN;
+  const shopCall = app.calls.create(who.staff, { request: 'Thermostat and coolant for a customer car', part_numbers: '', application: { year: '2012', make: 'Chevrolet', model: 'Malibu', engine: '2.4L' }, notes: 'Wants it before lunch.' }, { customerId: customerIds[2] });
+  if (!shopCall.error) {
+    app.calls.claim(who.staff, shopCall.id);
+    app.calls.addItem(who.staff, shopCall.id, itemIds.get('TH-195'), 1);
+    app.delivery.set(who.staff, shopCall.id, { town: 'Brookside, OH', address: '22 Summit Ridge Road, Brookside, OH', note: 'Bay door on the left.' });
+    clock.t += 15 * MIN;
+    await app.delivery.status(who.staff, shopCall.id, 'ready', { origin: 'https://example.invalid' });
+  }
+
+  // ---- what the counter has already taught the part finder (no AI needed for these) ----
+  clock.t = nowMs - 5 * DAY;
+  const TAUGHT = [
+    { vehicle: { year: '2008', make: 'Ford', model: 'F-150', engine: '5.4L' }, term: 'water pump', brand: 'Gates', partNumber: 'WP-540', description: 'Water pump, 5.4L Ford' },
+    { vehicle: { year: '2019', make: 'Ford', model: 'F-150', engine: '5.0L' }, term: 'front brake pads', brand: 'Wagner', partNumber: 'BP-1210', description: 'Ceramic brake pads, front' },
+    { vehicle: { year: '2016', make: 'Ram', model: '2500', engine: '6.7L' }, term: 'battery', brand: 'DieHard', partNumber: 'BT-65', description: 'Battery, group 65, 850 CCA', notes: 'Two batteries on the diesel; ask if they want both.' },
+    { vehicle: { year: '2015', make: 'Honda', model: 'Civic', engine: '1.8L' }, term: 'spark plugs', brand: 'NGK', partNumber: 'SP-9663', description: 'Iridium spark plug', notes: 'Four per engine.' },
+  ];
+  for (const one of TAUGHT) app.parts.teach(who.manager, one);
 
   clock.t = nowMs;
   log(`Demo data: ${ITEMS.length} items, ${CUSTOMERS.length} customers, ${placed} finished calls, ${today.length} in the queue.`);

@@ -312,3 +312,4 @@ test('the helper’s assist and JSON details endpoints work for a private link a
   assert.equal((await fetch(`${h.origin}/assets/islands/part-helper.js`)).status, 200);
   await h.close();
 });
+

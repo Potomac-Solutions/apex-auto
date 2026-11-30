@@ -90,6 +90,9 @@ body {
   transition: opacity 300ms ease-in;
 }
 #bg-layer.show { opacity: 1; }
+/* A full photo (public/background.js), not a cut-out: it fills the screen, faint behind the cards. */
+#bg-layer.photo { background-size: cover; background-position: center; filter: grayscale(.35); }
+#bg-layer.photo.show { opacity: .16; }
 a { color: var(--cs-accent); }
 small { display: block; color: var(--cs-muted); font-size: 0.8rem; }
 .muted { color: var(--cs-muted); }
@@ -404,3 +407,12 @@ label.inline { display: inline-flex; align-items: center; gap: 0.4rem; }
 #review-form .orders td:nth-child(4) input { min-width: 11rem; }
 #review-form .orders td:nth-child(5) input { min-width: 11rem; }
 #review-form .orders td:nth-child(6) select { min-width: 9rem; }
+
+/* The demo's tour on Today (src/demo.js). */
+.tour summary { cursor: pointer; list-style: none; }
+.tour summary::-webkit-details-marker { display: none; }
+.tour summary h2 { display: inline; }
+.tour summary h2::after { content: " (hide)"; font-size: .8rem; font-weight: 600; color: var(--cs-muted); }
+.tour:not([open]) summary h2::after { content: " (show)"; }
+.tour ol { margin: .8rem 0 0; padding-left: 1.3rem; display: grid; gap: .55rem; }
+.tour .muted { margin-top: .8rem; }

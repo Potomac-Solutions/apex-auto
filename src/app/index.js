@@ -19,7 +19,7 @@ import { createDelivery } from './delivery.js';
 import { createAvatars } from './avatars.js';
 import { createMailer } from '../infra/mail.js';
 import { createVehicleSources } from '../infra/vehicle-sources.js';
-import { createAi } from '../infra/ai.js';
+import { createAi, AI_MODELS } from '../infra/ai.js';
 import { createTexter } from '../infra/sms.js';
 
 /**
@@ -30,7 +30,23 @@ export function createApp({ db, now = Date.now, changed = () => {}, fetcher = gl
   const audit = createAudit(db, now);
   const shared = { db, audit, now, changed };
   const sources = createVehicleSources({ db, fetcher, now });
-  const ai = aiOptions.suggest ? aiOptions : createAi({ ...aiOptions, fetcher, log });
+  // The model an owner picked on the System page (settings 'ai_model'); empty means the host's AI_MODEL or the default.
+  const storedModel = () => db.prepare("SELECT value FROM settings WHERE key = 'ai_model'").get()?.value ?? '';
+  const ai = aiOptions.suggest ? aiOptions : createAi({ ...aiOptions, getModel: storedModel, fetcher, log });
+  const aiModel = {
+    choices: AI_MODELS,
+    chosen: storedModel,
+    /** Owners only. `id` is one of AI_MODELS, or '' to go back to the host's default. */
+    choose(who, id) {
+      if (!who?.roles?.includes('owner')) return { error: 'forbidden' };
+      const pick = String(id ?? '').trim();
+      if (pick && !AI_MODELS.some((m) => m.id === pick)) return { error: 'unknown-model' };
+      if (pick) db.prepare("INSERT INTO settings (key, value) VALUES ('ai_model', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(pick);
+      else db.prepare("DELETE FROM settings WHERE key = 'ai_model'").run();
+      audit.record(who.email, 'system.ai-model', 'settings', { model: pick || 'default' });
+      return { ok: true, model: ai.model };
+    },
+  };
   const nudges = createNudges(shared);
   const parts = createParts({ ...shared, ai, limits, log });
   const calls = createCalls(shared);
@@ -46,5 +62,5 @@ export function createApp({ db, now = Date.now, changed = () => {}, fetcher = gl
   const hours = createHours({ ...shared, zone });
   const orders = createOrders({ ...shared, ai, customers, log });
   const delivery = createDelivery({ ...shared, portal, calls });
-  return { ai, avatars: createAvatars({ db, now }), audit, lines, finder, details, portal, mailer, texter, hours, orders, delivery, watch: createWatch({ ...shared, nudges, parts, calls }), vehicles, parts, customers, items: createItems(shared), calls, nudges, stats: createStats(shared) };
+  return { ai, aiModel, avatars: createAvatars({ db, now }), audit, lines, finder, details, portal, mailer, texter, hours, orders, delivery, watch: createWatch({ ...shared, nudges, parts, calls }), vehicles, parts, customers, items: createItems(shared), calls, nudges, stats: createStats(shared) };
 }
