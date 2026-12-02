@@ -1,4 +1,5 @@
 import { configurePreview, darker, previewable } from '../web/preview.js';
+import { variants } from './variants.js';
 // What the public page and the app's opening hours say about the shop. Edit this file to change them.
 // (Holiday closures are not here: managers add those from the Hours page.)
 //
@@ -93,11 +94,33 @@ const BASE_SHOP = Object.freeze({
     ['Pennsylvania', 'Elm Grove, Lakemont, Orchard Park, Pine Ridge, Westbrook, Kingsley, Harlan'],
   ],
   partners: { local: [], regional: [] },
+  // The few words the public page says about the trade itself. A preview's kind of counter has its own (src/domain/variants.js).
+  words: {
+    kind: 'Auto Parts',
+    description: 'quality auto parts, batteries, brakes and special orders',
+    // schema.org's name for this kind of business.
+    schema: 'AutoPartsStore',
+    finder: { make: 'Ford', model: 'F-150', part: 'Front brake pads and rotors', vin: 'Have the VIN? It’s even better.' },
+    fact: ['Free', 'battery and charging tests'],
+    parts: { heading: 'Parts for the car, the truck and the tractor', line: 'Domestic and import, on the shelf or here fast. Tap one to ask for it.' },
+    tracker: { vehicle: '2016 Ford F-150', part: 'Front brake pads and rotors', price: '$186.40' },
+    trade: { kicker: 'Shops, fleets and farms', heading: 'An account for the people who fix things', who: 'Mechanics, body shops and fleet managers' },
+    find: 'Find my part',
+  },
 });
 
 // A Potomac Solutions preview (src/web/preview.js) shows a visitor's own business in these words.
 export const SHOP = previewable('SHOP', BASE_SHOP);
+const brandCss = (b) => `:root{--graphite:${darker(b.colorValue, 0.6)};--steel:${darker(b.colorValue, 0.45)};--steel-2:${darker(b.colorValue, 0.35)};--primary:${b.colorValue};--ring:${b.colorValue}}`;
 configurePreview({
-  overrides: (b, c) => ({ SHOP: { name: b.name, tagline: c.heroTitle, headline: [c.heroTitle, c.heroEm], intro: c.intro, story: c.aboutText } }),
-  css: (b) => `:root{--graphite:${darker(b.colorValue, 0.6)};--steel:${darker(b.colorValue, 0.45)};--steel-2:${darker(b.colorValue, 0.35)};--primary:${b.colorValue};--ring:${b.colorValue}}`,
+  overrides: (b, c) => {
+    const kind = variants[b.variant];
+    const worded = { tagline: c.heroTitle, headline: [c.heroTitle, c.heroEm], intro: c.intro, story: c.aboutText };
+    if (!kind) return { SHOP: { name: b.name, ...worded } };
+    // A kind of counter has its own words, photographs and look. Wording written for this business
+    // (by Claude) goes over the kind's own; plain wording doesn't.
+    return { SHOP: { name: b.name, ...kind.shop(b.name, b.town), ...(c.ai !== false ? worded : {}) } };
+  },
+  // A colour the visitor picked (Your Place) goes over the kind's own.
+  css: (b) => (variants[b.variant] ? `${variants[b.variant].css}${b.colorChosen === false ? '' : brandCss(b)}` : brandCss(b)),
 });
