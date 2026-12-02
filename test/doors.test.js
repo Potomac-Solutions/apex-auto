@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { migrate, openDatabase } from '../src/infra/db.js';
 import { sqliteStore } from '../src/infra/documents-store.js';
-import { createStaff } from '../vendor/kit/staff/index.js';
+import { createStaff } from '@potomac-solutions/kit/staff';
 import { ROLES } from '../src/domain/permissions.js';
 import { createDoors, safePath } from '../src/web/doors.js';
 import { createAi } from '../src/infra/ai.js';

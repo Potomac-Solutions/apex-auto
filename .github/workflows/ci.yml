@@ -14,9 +14,21 @@ jobs:
         node: [22, 24]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Otherwise checkout leaves this repository's own token on every github.com request,
+          # and it is sent instead of the kit's token when npm fetches the kit.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
           cache: npm
+      # The kit is a private repository that package.json names by its SSH address. The runner has
+      # no SSH key for it, so for this step git reads it over HTTPS with a read-only token.
       - run: npm ci
+        env:
+          GIT_CONFIG_COUNT: 2
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.KIT_READ_TOKEN }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: ssh://git@github.com/
+          GIT_CONFIG_KEY_1: url.https://x-access-token:${{ secrets.KIT_READ_TOKEN }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_1: 'git@github.com:'
       - run: npm test

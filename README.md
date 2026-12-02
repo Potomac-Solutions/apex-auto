@@ -71,7 +71,7 @@ src/app/      what the store can do. Every action checks permission, and writes 
 src/infra/    SQLite, migrations, config, the kit's store seam.
 src/web/      HTTP, pages, Zubra components. Calls src/app and nothing deeper.
 migrations/   numbered SQL; the only way the schema changes.
-vendor/       the kit's modules and Zubra UI's components, copied at recorded commits (vendor/MANIFEST.md).
+vendor/       Zubra UI's components, copied at a recorded commit (vendor/MANIFEST.md). The kit is a dependency, not a copy.
 ```
 
 The decisions are in [`docs/`](docs/): [stack](docs/decisions/0001-stack.md), [domain](docs/domain.md), [authorization](docs/authorization.md), [deploying and backups](docs/deploy.md).

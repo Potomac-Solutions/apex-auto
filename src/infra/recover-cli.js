@@ -6,7 +6,7 @@
 import { config } from './config.js';
 import { openDatabase } from './db.js';
 import { sqliteStore } from './documents-store.js';
-import { createStaff } from '../../vendor/kit/staff/index.js';
+import { createStaff } from '@potomac-solutions/kit/staff';
 import { ROLES } from '../domain/permissions.js';
 
 export async function recoverOwner({ db, email = '', origin = '' }) {

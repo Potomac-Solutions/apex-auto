@@ -5,7 +5,7 @@ import { OUTCOMES } from '../../domain/call.js';
 import { STATUS_LABEL as DELIVERY_LABEL } from '../../domain/delivery.js';
 import { deliverySteps } from './delivery.js';
 import { can } from '../../domain/permissions.js';
-import { csv, series } from '../../../vendor/kit/reports/index.js';
+import { csv, series } from '@potomac-solutions/kit/reports';
 import { staffTour } from '../../demo.js';
 
 const DAY = 86_400_000;

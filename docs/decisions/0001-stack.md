@@ -19,7 +19,8 @@ A call desk for one store's counter staff, replacing paper and scattered notes. 
 | Rate limit | In-process limiter on sign-in | The kit's lockouts reset on restart and its README asks for one. |
 | Realtime | Server-sent events | One-way "something changed" is all the queue needs; no WebSocket server. |
 | Tests | `node:test` | Domain and application tests on in-memory SQLite; HTTP tests against a real server. |
-| Kit and Zubra UI | Copied in at recorded commits (`vendor/MANIFEST.md`) | The kit is private and unpublished; Zubra UI has no tagged release. |
+| Kit | A dependency, `@potomac-solutions/kit`, pinned to a commit of the private repository | One source for the kit. It was first copied into `vendor/`; the copies were never edited, so they were replaced with the package |
+| Zubra UI | Copied in at a recorded commit (`vendor/MANIFEST.md`) | Zubra UI has no tagged release |
 
 ## Layers
 
