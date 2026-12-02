@@ -14,6 +14,10 @@ jobs:
         node: [22, 24]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Otherwise checkout leaves this repository's own token on every github.com request,
+          # and it is sent instead of the kit's token when npm fetches the kit.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
