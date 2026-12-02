@@ -5,7 +5,7 @@
 // The emailed sign-in link stays as a backup for anyone with an email on file.
 import { createHash, randomBytes } from 'node:crypto';
 import { generateRegistrationOptions, verifyRegistrationResponse, generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
-import { hashPassword, checkPassword } from '../../vendor/kit/staff/index.js';
+import { hashPassword, checkPassword } from '@potomac-solutions/kit/staff';
 import { can } from '../domain/permissions.js';
 import { cleanEmail } from '../domain/portal.js';
 import { e164 } from '../infra/sms.js';

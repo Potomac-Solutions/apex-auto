@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import assertStrict from 'node:assert/strict';
-import { checkStore } from '../vendor/kit/store/index.js';
+import { checkStore } from '@potomac-solutions/kit/store';
 import { sqliteStore } from '../src/infra/documents-store.js';
 import { migrate, openDatabase } from '../src/infra/db.js';
 import { ann, freshApp, manager } from './helpers.js';

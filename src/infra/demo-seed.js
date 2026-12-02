@@ -5,7 +5,7 @@
 // and the queue always look like a store that has been working.
 //
 //   seedDemo({ db })   on an empty, migrated database
-import { createStaff } from '../../vendor/kit/staff/index.js';
+import { createStaff } from '@potomac-solutions/kit/staff';
 import { sqliteStore } from './documents-store.js';
 import { createApp } from '../app/index.js';
 import { ROLES } from '../domain/permissions.js';
