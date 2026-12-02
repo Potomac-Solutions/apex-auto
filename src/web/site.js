@@ -17,7 +17,7 @@ const list = (rows) => `<ul class="cards">${rows.map(([h, t]) => `<li><strong>${
 export function jsonLd(shop, url) {
   const data = {
     '@context': 'https://schema.org',
-    '@type': 'AutoPartsStore',
+    '@type': shop.words?.schema ?? 'AutoPartsStore',
     '@id': `${url || ''}/#shop`,
     name: shop.name,
     areaServed: [{ '@type': 'City', name: shop.address.city }, ...shop.serviceAreas.map(([state]) => ({ '@type': 'State', name: state }))],
@@ -48,18 +48,19 @@ export function createSite({ config, app, now, shop = SHOP }) {
 
   /** The part finder: year, make, model (or VIN) and the part. It carries into an online request (/order). */
   function finder(prefill = '') {
+    const eg = shop.words.finder;
     const year = new Date(now()).getUTCFullYear() + 1;
     const years = Array.from({ length: year - 1979 }, (_, i) => year - i);
     return `<form class="finder" method="get" action="/order" aria-labelledby="finder-title">
       <h2 id="finder-title">What are you working on?</h2>
       <div class="finder-grid">
         <label>Year<select name="year"><option value="">Year</option>${years.map((y) => `<option>${y}</option>`).join('')}</select></label>
-        <label>Make<input name="make" list="makes" maxlength="40" autocomplete="off" placeholder="Ford"></label>
-        <label>Model<input name="model" maxlength="60" autocomplete="off" placeholder="F-150"></label>
-        <label class="wide">Part you need<input name="part" maxlength="160" autocomplete="off" placeholder="Front brake pads and rotors" value="${esc(prefill)}"></label>
+        <label>Make<input name="make" list="makes" maxlength="40" autocomplete="off" placeholder="${esc(eg.make)}"></label>
+        <label>Model<input name="model" maxlength="60" autocomplete="off" placeholder="${esc(eg.model)}"></label>
+        <label class="wide">Part you need<input name="part" maxlength="160" autocomplete="off" placeholder="${esc(eg.part)}" value="${esc(prefill)}"></label>
       </div>
       <datalist id="makes">${shop.makes.map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
-      <details class="vin"><summary>Have the VIN? It’s even better.</summary><label>VIN<input name="vin" maxlength="17" autocomplete="off" spellcheck="false" placeholder="17 characters, on the dash or door"></label></details>
+      <details class="vin"><summary>${esc(eg.vin)}</summary><label>VIN<input name="vin" maxlength="17" autocomplete="off" spellcheck="false" placeholder="17 characters, on the dash or door"></label></details>
       <button class="btn accent lg">Check it with the counter</button>
       <p class="finder-note">A real person matches the part and replies with price and availability${shop.delivers ? ', then you pick it up or we deliver' : ''}. You’ll sign in so you can watch it move.</p>
     </form>`;
@@ -77,7 +78,7 @@ export function createSite({ config, app, now, shop = SHOP }) {
     const facts = [
       [`${years}+`, 'years behind the counter'],
       [`${days} days`, 'a week, open'],
-      ['Free', 'battery and charging tests'],
+      shop.words.fact,
       [shop.delivers ? 'Delivered' : 'Special orders', shop.delivers ? 'to shops and driveways' : 'when it’s not on the shelf'],
     ];
     const ownHero = existsSync(HERO_PHOTO);
@@ -86,7 +87,8 @@ export function createSite({ config, app, now, shop = SHOP }) {
       : pic(photos.hero, 1600, 1000, 'hero-bg', { eager: true });
     const [line1, line2] = shop.headline ?? ['Find the right part.', 'Get back on the road.'];
     const towns = shop.serviceAreas.map(([st, list]) => [st, list.split(',').map((t) => t.trim()).filter(Boolean)]);
-    const credits = [...new Map([...Object.values(photos).filter((x) => x && x.id), ...(photos.backgrounds ?? [])].map((x) => [x.by, x])).keys()];
+    const credits = [...new Map([...Object.values(photos).filter((x) => x && x.id), ...(photos.backgrounds ?? [])].map((x) => [x.by, x])).keys()].filter(Boolean);
+    const w = shop.words;
     const findLink = (part) => `/?part=${encodeURIComponent(part)}#finder`;
     return `
 <header class="top">
@@ -113,7 +115,7 @@ export function createSite({ config, app, now, shop = SHOP }) {
 </section>
 
 <section class="sec" id="parts"><div class="wrap">
-  <header class="head"><p class="kicker">What we carry</p><h2>Parts for the car, the truck and the tractor</h2><p>Domestic and import, on the shelf or here fast. Tap one to ask for it.</p></header>
+  <header class="head"><p class="kicker">What we carry</p><h2>${esc(w.parts.heading)}</h2><p>${esc(w.parts.line)}</p></header>
   <ul class="featured">${shop.featured.map(([key, title, text, ask]) => `<li><a href="${esc(findLink(ask))}">${pic(photos[key], 640, 480, 'card-photo')}<span class="card-words"><strong>${esc(title)}</strong><span>${esc(text)}</span><b class="go">Ask for ${esc(ask.toLowerCase())}</b></span></a></li>`).join('')}</ul>
   <ul class="all-parts" aria-label="Everything else we carry">${shop.categories.map(([h, t]) => `<li><a href="${esc(findLink(h))}"><strong>${esc(h)}</strong><span>${esc(t)}</span></a></li>`).join('')}</ul>
 </div></section>
@@ -129,11 +131,11 @@ export function createSite({ config, app, now, shop = SHOP }) {
     <div class="actions"><a class="btn primary lg" href="#finder">Start with your vehicle</a><a class="btn outline lg" href="/portal/login">Sign in</a></div>
   </div>
   <figure class="tracker" aria-label="An example of how a request shows its progress">
-    <figcaption>Request #2047 · 2016 Ford F-150</figcaption>
-    <p class="tracker-part">Front brake pads and rotors</p>
+    <figcaption>Request #2047 · ${esc(w.tracker.vehicle)}</figcaption>
+    <p class="tracker-part">${esc(w.tracker.part)}</p>
     <ol>
       <li class="done"><span>Received</span><small>7:42 am</small></li>
-      <li class="done"><span>Found it · $186.40</span><small>8:05 am</small></li>
+      <li class="done"><span>Found it · ${esc(w.tracker.price)}</span><small>8:05 am</small></li>
       <li class="now"><span>${shop.delivers ? 'Out for delivery' : 'Ready for pickup'}</span><small>8:31 am</small></li>
       <li><span>${shop.delivers ? 'Delivered' : 'Picked up'}</span></li>
     </ol>
@@ -148,8 +150,8 @@ export function createSite({ config, app, now, shop = SHOP }) {
 
 <section class="sec trade" id="trade"><div class="wrap split">
   <div>
-    <header class="head left"><p class="kicker">Shops, fleets and farms</p><h2>An account for the people who fix things</h2></header>
-    <p>Mechanics, body shops and fleet managers get ${shop.professionals.map((x) => esc(x.toLowerCase())).join(', ')}. Your whole crew can send requests from their phones, and every one is on one bill.</p>
+    <header class="head left"><p class="kicker">${esc(w.trade.kicker)}</p><h2>${esc(w.trade.heading)}</h2></header>
+    <p>${esc(w.trade.who)} get ${shop.professionals.map((x) => esc(x.toLowerCase())).join(', ')}. Your whole crew can send requests from their phones, and every one is on one bill.</p>
     <ul class="checks">${shop.professionals.map((x) => `<li>${esc(x)}</li>`).join('')}<li>Your team’s requests in one place</li></ul>
     <div class="actions"><a class="btn accent lg" href="${tel(shop)}">Ask for a trade account</a></div>
   </div>
@@ -196,7 +198,7 @@ ${shop.delivers ? `<section class="sec deliver" id="deliver"><div class="wrap sp
 <section class="cta"><div class="wrap">
   <h2>Ready when you are</h2>
   <p>Call the counter, stop in, or start with your vehicle and send it online.</p>
-  <div class="actions center"><a class="btn accent lg" href="#finder">Find my part</a><a class="btn ghost lg" href="${tel(shop)}">Call ${esc(shop.phone)}</a></div>
+  <div class="actions center"><a class="btn accent lg" href="#finder">${esc(w.find)}</a><a class="btn ghost lg" href="${tel(shop)}">Call ${esc(shop.phone)}</a></div>
 </div></section>
 
 ${shop.showPartners ? `<section class="sec alt" id="partners"><div class="wrap"><header class="head"><h2>Shops we work with</h2></header><h3>Around town</h3>${list(shop.partners.local)}<h3>Around the region</h3>${list(shop.partners.regional)}</div></section>` : ''}
@@ -211,10 +213,10 @@ ${shop.showPartners ? `<section class="sec alt" id="partners"><div class="wrap">
   function render(res, zubraPage, req) {
     const url = base() || originOf(req);
     const a = shop.address;
-    const title = `${shop.name} | Auto Parts in ${a.city}, ${a.state}`;
-    const description = `${shop.name} in ${a.city}, ${a.state}: quality auto parts, batteries, brakes and special orders. Call ${shop.phone}.`;
+    const title = `${shop.name} | ${shop.words.kind} in ${a.city}, ${a.state}`;
+    const description = `${shop.name} in ${a.city}, ${a.state}: ${shop.words.description}. Call ${shop.phone}.`;
     const image = url ? `${url}/assets/og-image.jpg` : '/assets/og-image.jpg';
-    const alt = `${shop.name}, an auto parts store in ${a.city}, ${a.state}`;
+    const alt = `${shop.name}, ${shop.words.kind.toLowerCase()} in ${a.city}, ${a.state}`;
     const head = `<meta name="description" content="${esc(description)}">
 <meta name="author" content="${esc(shop.name)}">${url ? `\n<link rel="canonical" href="${esc(url)}/">` : ''}
 <meta property="og:site_name" content="${esc(shop.name)}"><meta property="og:type" content="website"><meta property="og:locale" content="en_US">

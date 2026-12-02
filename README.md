@@ -88,3 +88,9 @@ Scanning the special-order notebook by photo: see [docs/orders.md](docs/orders.m
 ## Previews from Your Place
 
 [potomac.solutions/your-place/](https://potomac.solutions/your-place/) can show a visitor their own business on this demo. It makes a short-lived, signed link: this app's address plus `?preview=<token>`. `preview.js` checks the token with `potomac.solutions/api/preview` (set `PREVIEW_API` to point elsewhere), keeps it in a cookie, and for that visitor reads their business's name, town, colour and wording (written by Claude) in place of the demo's. A banner says it's a preview and has a "Show the original" link (`/preview/off`). The demo's own data, sign-ins and orders are the same for everyone, and nothing the visitor does is sent anywhere. Without a token, or once it expires, the demo is unchanged.
+
+### Shown as another kind of counter
+
+A preview can also say what kind of business the visitor runs (`business.variant`, chosen by potomac.solutions from what they typed or picked). `src/domain/variants.js` holds each kind this app knows: a tire shop, a tractor and farm equipment parts counter, and a powersports parts counter. For that visitor the public page's wording, photographs and colours are that kind's. Every kind is still a counter that matches a part to a machine by year, make and model, so the part finder, online requests and the staff side are unchanged.
+
+Photographs for the kinds are from Unsplash, loaded from `images.unsplash.com` by photo id. The kinds use typefaces already on the visitor's device, so nothing new is served. A colour the visitor picked on Your Place goes over the kind's own. A kind the app doesn't know changes nothing but the name and wording. `test/variants.test.js` checks each kind's shape.
