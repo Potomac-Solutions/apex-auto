@@ -8,7 +8,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   test:
-    runs-on: [self-hosted, potomac]
+    # GitHub's hosted runners for now: this repository is public, and the self-hosted potomac
+    # runner's group doesn't take jobs from public repositories, so they queued forever.
+    runs-on: ubuntu-latest
     strategy:
       matrix:
         node: [22, 24]
