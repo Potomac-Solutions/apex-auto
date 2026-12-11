@@ -36,7 +36,7 @@ A call-intake and parts-ordering app for an auto parts store, shown here as the 
 With `DEMO=1` (set by `npm run demo`) the server is a demo anyone can try (`src/demo.js`):
 
 - Nobody can change a demo staff account: not its password, roles or name, or turn it off. Anything else a visitor does lasts until the next reset.
-- It exits once a day at 4 am Eastern. On Railway, `railway.json` uses the "always" restart policy, so it starts again with fresh data, the same sign-ins, and calls dated today.
+- It exits once a day at 4 am Eastern. On Railway, the service's Settings use the "always" restart policy, so it starts again with fresh data, the same sign-ins, and calls dated today.
 - Backups are off, and nothing is really sold or sent.
 
 On Railway: set `DEMO=1`, `NODE_ENV=production`, `SESSION_SECRET` (32+ characters), `TRUSTED_PROXIES=1` and `PUBLIC_URL`. It needs no volume.

@@ -17,7 +17,7 @@ One process and one SQLite file. Any host that runs Node 22.13+ and keeps a disk
 | `TRUSTED_PROXIES` | `1` behind Railway's proxy, so sign-in limits count real client addresses. |
 | `PUBLIC_URL` | The site's address, used to print the first owner's link. |
 
-`railway.json` sets the start command and a health check on `/healthz`. Migrations run on start.
+The service's Settings on Railway set the start command (`npm run demo`) and a health check on `/healthz` (timeout 300 seconds), with the Always restart policy. Railway stopped reading `railway.json` on Jan 1, 2027, so the repository has none. Migrations run on start.
 
 ## First start
 
