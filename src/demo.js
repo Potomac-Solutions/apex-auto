@@ -10,6 +10,8 @@
 //
 // Nothing here changes the app unless the server runs with DEMO=1.
 
+import { demoStrip as kitStrip, pick, tapForm } from '@potomac-solutions/kit/demo';
+
 export const DEMO = {
   owner: { email: 'owner@example.com', name: 'Marcy Brooks', password: 'apex-owner-demo' },
   manager: { email: 'manager@example.com', name: 'Tom Reyes', password: 'apex-manager-demo' },
@@ -37,11 +39,12 @@ export function lockedStaff(staff, emails = STAFF_EMAILS) {
 /** The demo's staff sign-ins, by the name the one-tap buttons post (`as`). */
 export const DEMO_ROLES = { owner: DEMO.owner, manager: DEMO.manager, staff: DEMO.staff };
 
+/** The demo staff account a one-tap button asked for, or undefined: only the map's own roles (kit/demo `pick`). */
+export const demoRole = (as) => pick(DEMO_ROLES, as);
+
 /** A one-tap sign-in: a form with a single button, so nobody types a password from the page. */
-const tap = (escape, as, label, cls = 'btn') =>
-  `<form method="post" action="/demo/sign-in"><input type="hidden" name="as" value="${escape(as)}"><button class="${cls}">${escape(label)}</button></form>`;
-const tapCustomer = (escape, label, cls = 'btn') =>
-  `<form method="post" action="/portal/demo-sign-in"><button class="${cls}">${escape(label)}</button></form>`;
+const tap = (_escape, as, label, className = 'btn') => tapForm({ action: '/demo/sign-in', fields: { as }, label, className });
+const tapCustomer = (_escape, label, className = 'btn') => tapForm({ action: '/portal/demo-sign-in', label, className });
 const typed = (escape, who, account) => `<li>${escape(who)}: ${escape(account.email ?? account.username)}, password ${escape(account.password)}</li>`;
 
 /** Above the staff sign-in form. */
@@ -59,23 +62,20 @@ export const guestSignIn = (escape) =>
   <p class="hint">This is a demo. Everything is cleared overnight.</p></section>`;
 
 /**
- * The strip at the top of every page of the demo (decision: demo apps show they're more than a
- * landing page, 2026-12-12). It says what the visitor is looking at, which half of the product it
- * is, and takes them to the other half in one tap. `where` is 'site' (the public pages and sign-in),
- * 'staff' (the back office) or 'customer' (a customer's account).
+ * The strip at the top of every page of the demo (kit/demo, 2026-12-12). It says which half of the
+ * product the visitor is on and takes them to the other half in one tap. `where` is 'site' (the
+ * public pages and sign-in), 'staff' (the back office) or 'customer' (a customer's account).
  */
-export function demoStrip(escape, where, { staff = false } = {}) {
-  const by = '<a class="demo-by" href="https://potomac.solutions/" rel="noopener">Built by Potomac Solutions</a>';
-  const go = (inner) => `<div class="demo-go">${inner}</div>`;
-  // Its own button classes under an id, so no page's theme restyles them.
-  const main = 'demo-btn demo-main';
-  const other = 'demo-btn';
-  const say = {
-    site: `<p><b>Demo</b> This parts store’s website comes with a back office for the counter: phone calls, finding the right part, and deliveries.</p>${go(`${staff ? `<a class="${main}" href="/">Back to the back office</a>` : tap(escape, 'owner', 'See the back office', main)}${tapCustomer(escape, 'Be a customer', other)}${by}`)}`,
-    staff: `<p><b>Demo</b> You’re in the back office. Customers use the website and their own account.</p>${go(`<a class="${other}" href="/website">The website</a>${tapCustomer(escape, 'A customer’s account', other)}${by}`)}`,
-    customer: `<p><b>Demo</b> You’re a customer of the store. The counter answers you from the back office.</p>${go(`${tap(escape, 'owner', 'See the back office', main)}<a class="${other}" href="/website">The website</a>${by}`)}`,
-  }[where];
-  return say ? `<div class="demo-strip" id="demo-strip" role="note" aria-label="About this demo">${say}</div>` : '';
+export function demoStrip(_escape, where, { staff = false } = {}) {
+  const backOffice = { action: '/demo/sign-in', fields: { as: 'owner' }, label: 'See the back office', main: true };
+  const customer = (label) => ({ action: '/portal/demo-sign-in', label });
+  const website = { href: '/website', label: 'The website' };
+  const strips = {
+    site: { say: 'This parts store’s website comes with a back office for the counter: phone calls, finding the right part, and deliveries.', actions: [staff ? { href: '/', label: 'Back to the back office', main: true } : backOffice, customer('Be a customer')] },
+    staff: { say: 'You’re in the back office. Customers use the website and their own account.', actions: [website, customer('A customer’s account')] },
+    customer: { say: 'You’re a customer of the store. The counter answers you from the back office.', actions: [backOffice, website] },
+  };
+  return strips[where] ? kitStrip(strips[where]) : '';
 }
 
 /**

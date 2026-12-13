@@ -38,9 +38,10 @@ import { customerRoutes } from './pages/customers.js';
 import { itemRoutes } from './pages/items.js';
 import { overviewRoutes } from './pages/overview.js';
 import { ROLES } from '../domain/permissions.js';
-import { DEMO_ROLES, demoStrip, lockedStaff, staffSignIn } from '../demo.js';
+import { demoRole, demoStrip, lockedStaff, staffSignIn } from '../demo.js';
+import { injectHtml, serveStripCss, withStrip } from '@potomac-solutions/kit/demo';
 import { esc } from './html.js';
-import { injectHtml, withPreview } from './preview.js';
+import { withPreview } from './preview.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PUBLIC = join(here, '..', '..', 'public');
@@ -242,14 +243,12 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     if (config.production) res.setHeader('strict-transport-security', 'max-age=31536000');
     // The demo strip on every whole page (src/demo.js): which half of the product this is, and the other half in one tap.
     if (demo) {
+      if (serveStripCss(req, res)) return;
       injectHtml(res, (page) => {
-        if (!/<body[^>]*>/i.test(page)) return page;
         const p = url.pathname;
         const customer = p !== '/portal/login' && !p.startsWith('/portal/login/') && (p === '/portal' || p.startsWith('/portal/') || p === '/order');
         const where = p === '/website' ? 'site' : customer ? 'customer' : res.cstoreWho ? 'staff' : 'site';
-        return page
-          .replace(/<\/head>/i, '<link rel="stylesheet" href="/assets/demo.css"></head>')
-          .replace(/<body([^>]*)>/i, (tag) => `${tag}${demoStrip(esc, where, { staff: Boolean(res.cstoreWho) })}`);
+        return withStrip(page, demoStrip(esc, where, { staff: Boolean(res.cstoreWho) }));
       });
     }
 
@@ -306,7 +305,7 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     // The demo's one-tap sign-in (src/demo.js): a demo staff account by its role, its password never typed.
     if (demo && posting && url.pathname === '/demo/sign-in') {
       if (!signInLimit.take(clientAddress(req, { proxies: config.proxies }))) return html(res, 429, 'Too many sign-in attempts. Wait a minute and try again.', { 'content-type': 'text/plain', 'retry-after': '60' });
-      const account = Object.hasOwn(DEMO_ROLES, form.get('as') ?? '') ? DEMO_ROLES[form.get('as')] : null;
+      const account = demoRole(form.get('as'));
       const done = account ? await staff.signIn(account.email, account.password, { client: clientAddress(req, { proxies: config.proxies }) }) : null;
       if (!done?.ok) return redirect(res, '/staff/sign-in');
       res.setHeader('set-cookie', done.cookie);

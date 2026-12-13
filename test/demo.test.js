@@ -137,13 +137,13 @@ const strip = (html) => /<div class="demo-strip" id="demo-strip"[\s\S]*?<\/div><
 
 test('the public page says a back office comes with it, one tap away', async () => {
   const html = await (await fetch(`${base}/`)).text();
-  assert.match(html, /<link rel="stylesheet" href="\/assets\/demo.css">/);
+  assert.match(html, /<link rel="stylesheet" href="\/demo-strip.css">/);
   const said = strip(html);
   assert.match(said, /comes with a back office for the counter: phone calls, finding the right part, and deliveries/);
-  assert.match(said, /action="\/demo\/sign-in"><input type="hidden" name="as" value="owner"><button class="demo-btn demo-main">See the back office/);
-  assert.match(said, /action="\/portal\/demo-sign-in"><button class="demo-btn">Be a customer/);
+  assert.match(said, /action="\/demo\/sign-in"><input type="hidden" name="as" value="owner"><button type="submit" class="demo-btn demo-main">See the back office/);
+  assert.match(said, /action="\/portal\/demo-sign-in"><button type="submit" class="demo-btn">Be a customer/);
   assert.match(said, /href="https:\/\/potomac.solutions\/"/);
-  assert.equal((await fetch(`${base}/assets/demo.css`)).status, 200);
+  assert.equal((await fetch(`${base}/demo-strip.css`)).status, 200);
 });
 
 test('one tap signs in to the back office, which links back to the website and a customer’s account', async () => {
@@ -204,6 +204,6 @@ test('the one-tap sign-ins take only demo roles, from this site only, and only i
   await new Promise((resolve) => plain.server.close(resolve));
   plainDb.close();
   for (const res of tries) assert.ok(!(res.headers.getSetCookie?.() ?? []).length, 'no session without DEMO');
-  assert.ok(!home.includes('demo-strip') && !home.includes('demo.css'), 'no strip without DEMO');
+  assert.ok(!home.includes("demo-strip"), "no strip without DEMO");
   assert.notEqual(site.status, 200, 'no /website without DEMO');
 });
