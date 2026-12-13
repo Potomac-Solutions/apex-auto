@@ -115,7 +115,7 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
   accountRoutes(router);
 
   const customer = createCustomerPages({ app, config, zubra, now });
-  const site = createSite({ config, app, now });
+  const site = createSite({ config, app, now, demo });
   const doors = createDoors({ staff, store, config, zubra, audit: app.audit, now });
   const portal = createPortalPages({ app, config, zubra, now, demo, repName: (email) => people.name(email) });
   const signInLimit = createLimiter({ max: 20, windowMs: 60_000, now });
@@ -336,6 +336,12 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
       if (url.pathname === '/robots.txt') return html(res, 200, site.robots(), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
       if (url.pathname === '/sitemap.xml' && site.hasUrl()) return html(res, 200, site.sitemap(), { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
       if (url.pathname === '/' && !who && !wantsJson) return site.render(res, zubra.page({ nonce }), req);
+      // In the demo, the shop's number and address are made up: what the buttons would do in a real store.
+      if (demo && url.pathname === '/demo/made-up') {
+        const directions = url.searchParams.get('what') === 'directions';
+        const body = `<section class="panel stack demo-made-up"><h1>${directions ? 'In your store, this opens the map' : 'In your store, this calls your counter'}</h1><p>${directions ? 'Tapping it opens directions to your address in the customer’s maps app.' : 'Tapping it dials your shop from the customer’s phone, or asks for your number to call back.'} This demo’s address and number are made up, so here it stops.</p><p><a class="btn primary" href="/">Back to the website</a></p></section>`;
+        return html(res, 200, zubra.page({ nonce }).finish(layout({ title: 'In your store', who: null, body, business: config.business })), { 'content-security-policy': res.csp });
+      }
       // In the demo, the website stays one tap away for someone signed in to the back office.
       if (demo && url.pathname === '/website' && !wantsJson) return site.render(res, zubra.page({ nonce }), req);
     }

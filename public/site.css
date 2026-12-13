@@ -208,3 +208,7 @@ body.site { margin: 0; font: 16px/1.6 ui-sans-serif, system-ui, "Segoe UI", Robo
   .hero-facts { display: none; } /* the finder comes first on a phone; the same facts are further down */
   .lede { font-size: 1rem; }
 }
+
+/* Taps a thumb can hit: the VIN toggle and the footer links. */
+.finder .vin summary { display: inline-flex; align-items: center; min-height: 44px; }
+.foot a { display: inline-block; padding-block: .6rem; }

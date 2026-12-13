@@ -78,7 +78,7 @@ body.customer {
   .customer .word i { font-size: .6rem; letter-spacing: .16em; }
   .customer .mark { width: 2.5rem; height: 2.7rem; }
   .cbar { gap: .5rem; }
-  .cbar nav { order: 3; width: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: .25rem; }
+  .cbar nav { order: 3; width: 100%; flex-wrap: wrap; padding-bottom: .25rem; }
   .cbar nav a { padding: .5rem .55rem; font-size: .88rem; }
 }
 
@@ -91,3 +91,6 @@ body.customer {
 .customer .avatar.big { width: 96px; height: 96px; font-size: 2rem; }
 .customer .avatar-now { display: flex; align-items: center; gap: 1rem; }
 .customer input, .customer select, .customer textarea { font: inherit; }
+
+/* Text boxes grow taller, never wider than the page. */
+textarea { resize: vertical; max-width: 100%; }

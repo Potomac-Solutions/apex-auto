@@ -9,7 +9,7 @@ import { openingSpec, weekTable } from '../domain/hours.js';
 // Drop a photo here (public/hero-photo.webp, about 1200 x 1200) and the hero uses it instead of the badge art.
 const HERO_PHOTO = new URL('../../public/hero-photo.webp', import.meta.url);
 
-const tel = (shop) => `tel:${shop.phoneLink}`;
+const telOf = (shop) => `tel:${shop.phoneLink}`;
 const mapsUrl = (a) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${a.street}, ${a.city}, ${a.state} ${a.zip}`)}`;
 const list = (rows) => `<ul class="cards">${rows.map(([h, t]) => `<li><strong>${esc(h)}</strong><span>${esc(t)}</span></li>`).join('')}</ul>`;
 
@@ -35,7 +35,10 @@ export function jsonLd(shop, url) {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
-export function createSite({ config, app, now, shop = SHOP }) {
+export function createSite({ config, app, now, shop = SHOP, demo = false }) {
+  // In the public demo the shop's number and address are made up: those buttons explain, rather than dial a number nobody answers.
+  const tel = demo ? () => '/demo/made-up?what=call' : telOf;
+  const directions = demo ? () => '/demo/made-up?what=directions' : mapsUrl;
   const base = () => (config.publicUrl ? config.publicUrl.replace(/\/$/, '') : '');
   const originOf = (req) => (req?.headers?.host ? `${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${req.headers.host}` : '');
 
@@ -50,7 +53,8 @@ export function createSite({ config, app, now, shop = SHOP }) {
   function finder(prefill = '') {
     const eg = shop.words.finder;
     const year = new Date(now()).getUTCFullYear() + 1;
-    const years = Array.from({ length: year - 1979 }, (_, i) => year - i);
+    // Back to 1950: the page says tractors, and a counter sees plenty of old ones.
+    const years = Array.from({ length: year - 1949 }, (_, i) => year - i);
     return `<form class="finder" method="get" action="/order" aria-labelledby="finder-title">
       <h2 id="finder-title">What are you working on?</h2>
       <div class="finder-grid">
@@ -117,7 +121,7 @@ export function createSite({ config, app, now, shop = SHOP }) {
 <section class="sec" id="parts"><div class="wrap">
   <header class="head"><p class="kicker">What we carry</p><h2>${esc(w.parts.heading)}</h2><p>${esc(w.parts.line)}</p></header>
   <ul class="featured">${shop.featured.map(([key, title, text, ask]) => `<li><a href="${esc(findLink(ask))}">${pic(photos[key], 640, 480, 'card-photo')}<span class="card-words"><strong>${esc(title)}</strong><span>${esc(text)}</span><b class="go">Ask for ${esc(ask.toLowerCase())}</b></span></a></li>`).join('')}</ul>
-  <ul class="all-parts" aria-label="Everything else we carry">${shop.categories.map(([h, t]) => `<li><a href="${esc(findLink(h))}"><strong>${esc(h)}</strong><span>${esc(t)}</span></a></li>`).join('')}</ul>
+  <ul class="all-parts" aria-label="Everything else we carry">${shop.categories.filter(([h]) => !shop.featured.some(([, title]) => title.toLowerCase().includes(h.toLowerCase()))).map(([h, t]) => `<li><a href="${esc(findLink(h))}"><strong>${esc(h)}</strong><span>${esc(t)}</span></a></li>`).join('')}</ul>
 </div></section>
 
 <section class="sec how" id="online"><div class="wrap split">
@@ -178,7 +182,7 @@ ${shop.delivers ? `<section class="sec deliver" id="deliver"><div class="wrap sp
     <address>${esc(a.street)}<br>${esc(a.city)}, ${esc(a.state)} ${esc(a.zip)}</address>
     <p>${esc(shop.directions)}</p>
     <p><a href="${tel(shop)}">${esc(shop.phone)}</a> · <a href="mailto:${esc(shop.email)}">${esc(shop.email)}</a></p>
-    <p><a class="btn primary" href="${esc(mapsUrl(a))}" rel="noopener">Get directions</a></p>
+    <p><a class="btn primary" href="${esc(directions(a))}" rel="noopener">Get directions</a></p>
   </div>
 </div></section>
 

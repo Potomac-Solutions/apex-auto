@@ -170,3 +170,30 @@ body.app {
 .app .avatar.big { width: 96px; height: 96px; font-size: 2rem; display: inline-grid; place-items: center; border-radius: 50%; flex: none; }
 .app .avatar-now { align-items: center; gap: 1rem; flex-wrap: nowrap; }
 .app .hform input[readonly] { background: var(--sys-soft, #f1f3f8); color: var(--sys-muted, #55627f); }
+
+/* A call nobody has taken: on a phone, taking it is the first thing on the page. With the side
+   column beside the call (wide screens), Work it already shows it, so this stays hidden. */
+.app .take-first { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.app .take-first p { margin: 0; font-weight: 600; }
+.app .take-first form { margin: 0; }
+@media (min-width: 70rem) { .app .take-first { display: none; } }
+.app .people-fold > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.app .people-fold form { margin-top: .5rem; }
+
+/* Lists on a phone: one card per call or stop, so the state, who has it and the delivery buttons
+   stay on screen instead of off to the right. The headings stay for screen readers. */
+@media (max-width: 40rem) {
+  .app .scroll-x:has(table.grid.stops), .app .scroll-x:has(table.grid.saved) { overflow: visible; }
+  .app table.grid[data-queue], .app table.grid.stops, .app table.grid.saved { display: block; overflow: visible; }
+  .app table.grid[data-queue] thead, .app table.grid.stops thead, .app table.grid.saved thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .app table.grid[data-queue] tbody, .app table.grid.stops tbody, .app table.grid.saved tbody { display: block; }
+  .app table.grid[data-queue] tr, .app table.grid.stops tr, .app table.grid.saved tr { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .75rem; row-gap: .25rem; padding: .75rem .9rem; border-bottom: 1px solid var(--sys-line); }
+  .app table.grid[data-queue] tbody tr:last-child, .app table.grid.stops tbody tr:last-child, .app table.grid.saved tbody tr:last-child { border-bottom: 0; }
+  .app table.grid[data-queue] td, .app table.grid.stops td, .app table.grid.saved td { display: block; padding: 0; border: 0; grid-column: 2; }
+  .app table.grid[data-queue] td:first-child, .app table.grid.stops td:first-child, .app table.grid.saved td:first-child { grid-column: 1; grid-row: 1 / span 6; }
+  .app table.grid[data-queue] td:nth-child(4)::before { content: 'With: '; color: var(--sys-muted, inherit); }
+  .app table.grid[data-queue] td:nth-child(6)::before { content: 'Started '; }
+  .app table.grid.stops td:nth-child(4)::before { content: 'To: '; font-weight: 600; }
+  .app table.grid.saved td:nth-child(3)::before { content: 'From: '; }
+  .app table.grid.saved td form { display: inline-block; margin: .25rem .5rem 0 0; }
+}

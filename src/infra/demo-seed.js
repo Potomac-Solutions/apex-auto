@@ -220,7 +220,7 @@ export async function seedDemo({ db, now = Date.now(), log = () => {} } = {}) {
   if (!acct) throw new Error('portal session');
   const fleet = (ago, input) => { clock.t = nowMs - ago; const r = app.portal.createRequest(acct, input); if (r.error) throw new Error(`portal request: ${r.error}`); return r.id; };
   const town = 'Fairview, OH';
-  const yard = { deliveryTown: town, deliveryAddress: '418 Industrial Parkway, Fairview, OH', deliveryNote: 'Back gate, ask for Riley.' };
+  const yard = { deliveryTown: town, deliveryAddress: '418 Industrial Parkway', deliveryNote: 'Back gate, ask for Riley.' };
   const delivered = fleet(26 * HOUR, { request: 'Battery for truck 7, it won’t hold a charge', year: '2016', make: 'Ram', model: '2500', engine: '6.7L Cummins', quantity: '1', fulfilment: 'deliver', ...yard });
   const onTheWay = fleet(3 * HOUR, { request: 'Front brake pads and rotors', year: '2019', make: 'Ford', model: 'F-150', engine: '5.0L', quantity: '1', needed: 'today', fulfilment: 'deliver', ...yard });
   const waiting = fleet(25 * MIN, { request: 'Serpentine belt and tensioner', year: '2017', make: 'Ram', model: '1500', engine: '5.7L', quantity: '1', needed: 'week', fulfilment: 'pickup' });
@@ -243,7 +243,7 @@ export async function seedDemo({ db, now = Date.now(), log = () => {} } = {}) {
   if (!shopCall.error) {
     app.calls.claim(who.staff, shopCall.id);
     app.calls.addItem(who.staff, shopCall.id, itemIds.get('TH-195'), 1);
-    app.delivery.set(who.staff, shopCall.id, { town: 'Brookside, OH', address: '22 Summit Ridge Road, Brookside, OH', note: 'Bay door on the left.' });
+    app.delivery.set(who.staff, shopCall.id, { town: 'Brookside, OH', address: '22 Summit Ridge Road', note: 'Bay door on the left.' });
     clock.t += 15 * MIN;
     await app.delivery.status(who.staff, shopCall.id, 'ready', { origin: 'https://example.invalid' });
   }
@@ -257,6 +257,24 @@ export async function seedDemo({ db, now = Date.now(), log = () => {} } = {}) {
     { vehicle: { year: '2015', make: 'Honda', model: 'Civic', engine: '1.8L' }, term: 'spark plugs', brand: 'NGK', partNumber: 'SP-9663', description: 'Iridium spark plug', notes: 'Four per engine.' },
   ];
   for (const one of TAUGHT) app.parts.teach(who.manager, one);
+
+  // ---- two pages of the special-order notebook, as if scanned: most in, a few still waiting ----
+  const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+  const named = (i) => ({ customer: CUSTOMERS[i].name, customerId: customerIds[i] });
+  clock.t = nowMs - 3 * DAY;
+  app.orders.save(who.manager, { date: dayOf(nowMs - 3 * DAY), rows: [
+    { lineCode: 'DOR', partNumber: '917-299', orderedFrom: 'Warehouse', ...named(0), received: true, paid: true },
+    { lineCode: 'GAT', partNumber: 'K060923', orderedFrom: 'Warehouse', ...named(3), received: true, paid: false },
+    { lineCode: 'MOT', partNumber: 'RA-201', orderedFrom: 'Dealer', customer: 'Hugh, cash', received: true, paid: true },
+  ] });
+  clock.t = nowMs - DAY;
+  const notebook = app.orders.save(who.manager, { date: dayOf(nowMs - DAY), rows: [
+    { lineCode: 'WAG', partNumber: 'QC1210', orderedFrom: 'Warehouse', ...named(5), received: true, paid: false },
+    { lineCode: 'CAS', partNumber: 'D41371', orderedFrom: 'Case dealer', ...named(1), received: false, paid: false },
+    { lineCode: 'DOR', partNumber: '624-045', orderedFrom: 'Warehouse', ...named(2), received: false, paid: false },
+    { lineCode: 'ACD', partNumber: 'RT1223', orderedFrom: 'Dealer', customer: 'Dale Weaver', received: false, paid: true },
+  ] });
+  if (notebook.error) throw new Error(`demo orders: ${notebook.error}`);
 
   clock.t = nowMs;
   log(`Demo data: ${ITEMS.length} items, ${CUSTOMERS.length} customers, ${placed} finished calls, ${today.length} in the queue.`);

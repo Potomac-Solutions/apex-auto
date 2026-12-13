@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deliveryTowns, inArea, cleanDelivery, NEXT } from '../src/domain/delivery.js';
+import { deliveryTowns, inArea, cleanDelivery, NEXT, townAfter } from '../src/domain/delivery.js';
 import { freshApp, ann, manager, owner } from './helpers.js';
 
 test('the delivery towns come from the shop’s service areas', () => {
@@ -156,4 +156,12 @@ test('one tap each: deliver, out, delivered closes the call as sold; ordered and
   assert.equal(app.calls.get(ann, other).call.waiting, '', 'resuming clears the reason');
   assert.equal(app.calls.finish(ann, other, { outcome: 'no-sale' }, 'closed').ok, true);
   assert.equal(app.calls.wait(ann, other, 'ordered').error, 'wrong-status', 'a closed call is not waiting on anything');
+});
+
+test('the town after an address is said once', () => {
+  assert.equal(townAfter('22 Summit Ridge Road', 'Brookside, OH'), 'Brookside, OH');
+  assert.equal(townAfter('22 Summit Ridge Road, Brookside, OH', 'Brookside, OH'), '', 'already in the address');
+  assert.equal(townAfter('22 summit ridge rd brookside oh.', 'Brookside, OH'), '', 'in any spelling');
+  assert.equal(townAfter('', 'Brookside, OH'), 'Brookside, OH');
+  assert.equal(townAfter('22 Summit Ridge Road', ''), '');
 });

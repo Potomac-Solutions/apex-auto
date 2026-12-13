@@ -33,3 +33,11 @@ export function cleanDelivery(input, shop = SHOP, { known = false } = {}) {
   if (!address && !known) return { error: 'address' };
   return { ok: true, town, address, note, outside: town ? !inArea(town, shop) : !known };
 }
+
+/** The town to show after an address: '' when there is none, or when the address already ends with it ("22 Main St, Brookside, OH"). */
+export function townAfter(address, town) {
+  const t = String(town ?? '').trim();
+  if (!t) return '';
+  const squash = (v) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return squash(address).endsWith(squash(t)) ? '' : t;
+}
