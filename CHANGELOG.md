@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- **One place to add a part.** On a call, **What do they need?** is the place to add a part: the finder looks up each line by itself. Finding a number by hand and adding a catalog item moved into **Look something up by hand**, folded until one of them is in use (or the call has items).
+- **The save bar on a phone** rests at the end of the call form once everything is saved, and floats over the form only while something is typing, saving or has gone wrong.
 - **Demo: the whole loop.** The request form says to send it as someone new. Their follow page then has **Open it in the back office**, which signs in as the owner on that call. The call page's customer panel has **See their page** to look at it as they do after an update. Today's tour points to it. Demo only.
 - **No invite needed to send a request.** Someone new gives a name and phone (an email and business if they like) at `/request` and follows it on a private page (`/follow/<token>`, 30 days), where they can add a note or stop updates. The public page's part finder goes there when nobody is signed in, and the sign-in page links to it. It reaches the queue as a web call with the caller's name and phone and no customer, like a phone call; the call page says it's a first request, and updates go to their email, or by text without one. Limits per phone, per address and in all, a hidden box for bots. Migration 017. See `docs/portal.md`.
 - **Demo: the AI is off, and it says so.** No demo has an AI key. The scan page explains what it does in a store and links to the two pages already read, instead of pointing a visitor at System check, and the tour says the part finder answers only from what the counter taught it.
