@@ -10,6 +10,8 @@
 //
 // Nothing here changes the app unless the server runs with DEMO=1.
 
+import { demoStrips, pick, tapForm } from '@potomac-solutions/kit/demo';
+
 export const DEMO = {
   owner: { email: 'owner@example.com', name: 'Marcy Brooks', password: 'apex-owner-demo' },
   manager: { email: 'manager@example.com', name: 'Tom Reyes', password: 'apex-manager-demo' },
@@ -34,16 +36,50 @@ export function lockedStaff(staff, emails = STAFF_EMAILS) {
   });
 }
 
-const login = (escape, who, account) =>
-  `<p><strong>${escape(who)}</strong><br>${escape(account.email)}<br>Password: ${escape(account.password)}</p>`;
+/** The demo's staff sign-ins, by the name the one-tap buttons post (`as`). */
+export const DEMO_ROLES = { owner: DEMO.owner, manager: DEMO.manager, staff: DEMO.staff };
+
+/** The demo staff account a one-tap button asked for, or undefined: only the map's own roles (kit/demo `pick`). */
+export const demoRole = (as) => pick(DEMO_ROLES, as);
+
+/** A one-tap sign-in: a form with a single button, so nobody types a password from the page. */
+const tap = (_escape, as, label, className = 'btn') => tapForm({ action: '/demo/sign-in', fields: { as }, label, className });
+const tapCustomer = (_escape, label, className = 'btn') => tapForm({ action: '/portal/demo-sign-in', label, className });
+const typed = (escape, who, account) => `<li>${escape(who)}: ${escape(account.email ?? account.username)}, password ${escape(account.password)}</li>`;
 
 /** Above the staff sign-in form. */
 export const staffSignIn = (escape) =>
-  `<section class="panel demo-login"><h2>Try the call desk</h2><p>This is a demo. Sign in as the owner to see everything, as the manager for reports and the catalog, or as counter staff to work the queue.</p>${login(escape, 'Owner', DEMO.owner)}${login(escape, 'Manager', DEMO.manager)}${login(escape, 'Counter staff', DEMO.staff)}<p class="hint">Everything you do here is cleared overnight. Nothing is really sold or sent.</p></section>`;
+  `<section class="panel demo-login stack"><h2>Try the back office</h2><p>This is a demo. One tap signs you in: the owner sees everything, the manager reports and the catalog, counter staff the queue.</p>
+  <div class="row wrap">${tap(escape, 'owner', 'Sign in as the owner', 'btn primary')}${tap(escape, 'manager', 'As the manager')}${tap(escape, 'staff', 'As counter staff')}</div>
+  <details><summary>Or type them in</summary><ul>${typed(escape, 'Owner', DEMO.owner)}${typed(escape, 'Manager', DEMO.manager)}${typed(escape, 'Counter staff', DEMO.staff)}</ul></details>
+  <p class="hint">Everything you do here is cleared overnight. Nothing is really sold or sent.</p></section>`;
 
 /** Above the customer portal's sign-in form. */
 export const guestSignIn = (escape) =>
-  `<section class="panel demo-login"><h2>Try a customer account</h2><p><strong>${escape(DEMO.customer.business)}</strong><br>Username: ${escape(DEMO.customer.username)}<br>Password: ${escape(DEMO.customer.password)}</p><p class="hint">This is a demo. Everything is cleared overnight.</p></section>`;
+  `<section class="panel demo-login stack"><h2>Try a customer account</h2><p>One tap signs you in as <strong>${escape(DEMO.customer.business)}</strong>, a fleet customer with requests at every stage.</p>
+  <div class="row wrap">${tapCustomer(escape, `Sign in as ${DEMO.customer.business}`, 'btn primary')}</div>
+  <details><summary>Or type them in</summary><ul>${typed(escape, 'Username', DEMO.customer)}</ul></details>
+  <p class="hint">This is a demo. Everything is cleared overnight.</p></section>`;
+
+/**
+ * The strip at the top of every page of the demo (kit/demo, 2026-12-12). It says which half of the
+ * product the visitor is on and takes them to the other half in one tap. `where` is 'site' (the
+ * public pages and sign-in), 'staff' (the back office) or 'customer' (a customer's account).
+ */
+const strips = demoStrips({
+  words: {
+    site: 'This parts store’s website comes with a back office for the counter: phone calls, finding the right part, and deliveries.',
+    staff: 'You’re in the back office. Customers use the website and their own account.',
+    customer: 'You’re a customer of the store. The counter answers you from the back office.',
+  },
+  staffTap: { action: '/demo/sign-in', fields: { as: 'owner' } },
+  customerTap: { action: '/portal/demo-sign-in' },
+  // `/` is Today for someone signed in, so the website has an address of its own.
+  website: '/website',
+  backOffice: '/',
+  account: '/portal',
+});
+export const demoStrip = (_escape, where, { staff = false, customer = false } = {}) => strips(where, { staff, customer });
 
 /**
  * On Today, for someone trying the demo: five things worth doing, with links straight to them.
@@ -52,10 +88,10 @@ export const guestSignIn = (escape) =>
 export function staffTour(escape, { call = null, reports = false } = {}) {
   const step = (title, text) => `<li><strong>${title}</strong> ${text}</li>`;
   return `<details class="panel tour" open><summary><h2>New here? Five things to try</h2></summary><ol>
-    ${step(call ? `<a href="/calls/${Number(call.id)}">Take call #${Number(call.id)}</a>` : '<a href="/calls?view=unassigned">Take a waiting call</a>', `${call ? `(${escape(call.title)}). ` : ''}Claim it, add the part and finish it the way your counter would.`)}
+    ${step(call ? `<a href="/calls/${Number(call.id)}">Take call #${Number(call.id)}</a>` : '<a href="/calls?view=unassigned">Take a waiting call</a>', `${call ? `(${escape(call.title)}). ` : ''}Tap Take this call, add the part and finish it the way your counter would.`)}
     ${step('Ask the part finder.', 'On a call with a vehicle, type the part. Try “water pump” on a 2008 Ford F-150 5.4L: the counter already taught it that one, so it answers without the AI.')}
     ${step('<a href="/deliveries">Move a delivery along.</a>', 'Mark one out for delivery or delivered. A customer with an online account sees it change.')}
-    ${step('<a href="/portal/login" target="_blank" rel="noopener">See the customer’s side.</a>', `Sign in as ${escape(DEMO.customer.username)} (password ${escape(DEMO.customer.password)}) in a private window: ${escape(DEMO.customer.business)} has a request out for delivery and one waiting.`)}
+    ${step('See the customer’s side.', `Tap <b>A customer’s account</b> in the strip at the top: ${escape(DEMO.customer.business)} has a request out for delivery and one waiting. You stay signed in here too.`)}
     ${reports ? step('<a href="/reports">Read the reports.</a>', 'Three weeks of calls: what sold, what didn’t, and how fast each person picks up.') : step('Sign in as the owner', 'to see reports, the catalog and the system page as well.')}
   </ol><p class="muted">Everything resets overnight.</p></details>`;
 }

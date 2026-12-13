@@ -14,6 +14,7 @@
 //   3. `configurePreview({ overrides, css })` says, for this app, which words and colours change.
 // HTML pages get a banner at the top and a stylesheet with the business's colour; everything is
 // escaped, never put in as markup.
+import { injectHtml } from '@potomac-solutions/kit/demo';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const current = new AsyncLocalStorage();
@@ -109,37 +110,9 @@ export function darker(hex, amount = 0.3) {
 
 /** Put the banner and the colour stylesheet into an HTML page as it goes out. */
 function injectInto(res, data) {
-  const chunks = [];
-  let html = null;
-  const { write, end, writeHead } = res;
-  const decide = () => {
-    if (html === null) html = /text\/html/i.test(String(res.getHeader('content-type') || ''));
-    return html;
-  };
-  res.writeHead = function (status, ...rest) {
-    const headers = typeof rest[0] === 'object' ? rest[0] : rest[1];
-    if (headers) for (const [name, value] of Object.entries(headers)) if (!/^content-length$/i.test(name)) res.setHeader(name, value);
-    res.statusCode = status;
-    return res;
-  };
-  res.write = function (chunk, encoding, done) {
-    if (!decide()) { writeHead.call(res, res.statusCode); res.writeHead = writeHead; res.write = write; res.end = end; return write.call(res, chunk, encoding, done); }
-    chunks.push(Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined));
-    if (typeof encoding === 'function') encoding(); else if (typeof done === 'function') done();
-    return true;
-  };
-  res.end = function (chunk, encoding, done) {
-    if (!decide()) { res.writeHead = writeHead; res.write = write; res.end = end; if (!res.headersSent) writeHead.call(res, res.statusCode); return end.call(res, chunk, encoding, done); }
-    if (chunk && typeof chunk !== 'function') chunks.push(Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined));
-    let page = Buffer.concat(chunks).toString('utf8');
-    page = page.replace(/<\/head>/i, '<link rel="stylesheet" href="/preview.css"></head>');
-    page = page.replace(/<body([^>]*)>/i, (tag) => `${tag}${banner(data)}`);
-    res.removeHeader('content-length');
-    res.setHeader('content-length', Buffer.byteLength(page));
-    res.writeHead = writeHead; res.write = write; res.end = end;
-    writeHead.call(res, res.statusCode);
-    return end.call(res, page, 'utf8', typeof chunk === 'function' ? chunk : typeof encoding === 'function' ? encoding : done);
-  };
+  injectHtml(res, (page) => page
+    .replace(/<\/head>/i, '<link rel="stylesheet" href="/preview.css"></head>')
+    .replace(/<body([^>]*)>/i, (tag) => `${tag}${banner(data)}`));
 }
 
 /**

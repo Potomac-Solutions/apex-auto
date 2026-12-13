@@ -38,7 +38,8 @@ import { customerRoutes } from './pages/customers.js';
 import { itemRoutes } from './pages/items.js';
 import { overviewRoutes } from './pages/overview.js';
 import { ROLES } from '../domain/permissions.js';
-import { lockedStaff, staffSignIn } from '../demo.js';
+import { demoRole, demoStrip, lockedStaff, staffSignIn } from '../demo.js';
+import { injectHtml, serveStripCss, withStrip } from '@potomac-solutions/kit/demo';
 import { esc } from './html.js';
 import { withPreview } from './preview.js';
 
@@ -240,6 +241,16 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     res.setHeader('referrer-policy', 'same-origin');
     res.setHeader('x-frame-options', 'DENY');
     if (config.production) res.setHeader('strict-transport-security', 'max-age=31536000');
+    // The demo strip on every whole page (src/demo.js): which half of the product this is, and the other half in one tap.
+    if (demo) {
+      if (serveStripCss(req, res)) return;
+      injectHtml(res, (page) => {
+        const p = url.pathname;
+        const customer = p !== '/portal/login' && !p.startsWith('/portal/login/') && (p === '/portal' || p.startsWith('/portal/') || p === '/order');
+        const where = p === '/website' ? 'site' : customer ? 'customer' : res.cstoreWho ? 'staff' : 'site';
+        return withStrip(page, demoStrip(esc, where, { staff: Boolean(res.cstoreWho) }));
+      });
+    }
 
     if (url.pathname === '/healthz') {
       db.prepare('SELECT 1').get();
@@ -291,6 +302,16 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     if (who) who.avatar = app.avatars.version(`staff:${who.account}`);
     res.cstoreWho = who;
 
+    // The demo's one-tap sign-in (src/demo.js): a demo staff account by its role, its password never typed.
+    if (demo && posting && url.pathname === '/demo/sign-in') {
+      if (!signInLimit.take(clientAddress(req, { proxies: config.proxies }))) return html(res, 429, 'Too many sign-in attempts. Wait a minute and try again.', { 'content-type': 'text/plain', 'retry-after': '60' });
+      const account = demoRole(form.get('as'));
+      const done = account ? await staff.signIn(account.email, account.password, { client: clientAddress(req, { proxies: config.proxies }) }) : null;
+      if (!done?.ok) return redirect(res, '/staff/sign-in');
+      res.setHeader('set-cookie', done.cookie);
+      return redirect(res, '/');
+    }
+
     // The kit's staff routes: sign-in, sign-out, invitations, people, password.
     if (url.pathname.startsWith('/staff')) {
       if (url.pathname === '/staff/sign-in' && posting && !signInLimit.take(clientAddress(req, { proxies: config.proxies }))) {
@@ -315,6 +336,8 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
       if (url.pathname === '/robots.txt') return html(res, 200, site.robots(), { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'public, max-age=3600' });
       if (url.pathname === '/sitemap.xml' && site.hasUrl()) return html(res, 200, site.sitemap(), { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' });
       if (url.pathname === '/' && !who && !wantsJson) return site.render(res, zubra.page({ nonce }), req);
+      // In the demo, the website stays one tap away for someone signed in to the back office.
+      if (demo && url.pathname === '/website' && !wantsJson) return site.render(res, zubra.page({ nonce }), req);
     }
     if (!who) {
       if (wantsJson) return json(res, { error: 'signed-out' }, 401);

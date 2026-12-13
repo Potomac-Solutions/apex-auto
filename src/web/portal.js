@@ -1,7 +1,7 @@
 // The customer portal: public pages, before any staff sign-in. Customers join through an invite
 // (a QR code or an emailed link), confirm their email, and from then on sign in with a one-time link.
 import { esc, ago } from './html.js';
-import { guestSignIn } from '../demo.js';
+import { DEMO, guestSignIn } from '../demo.js';
 import { layout, avatarHtml, avatarEditor } from './ui.js';
 import { partHelper } from './pages/details.js';
 import { qrSvg } from '../infra/qr.js';
@@ -183,7 +183,7 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
       const hello = /^\/hello\/([A-Za-z0-9_-]{20,80})$/.exec(p);
       const badge = /^\/badge\/([A-Za-z0-9_-]{20,80})$/.exec(p);
       const welcome = /^\/welcome\/([A-Za-z0-9_-]{20,80})(?:\/(passkey-options|passkey))?$/.exec(p);
-      const known = welcome || hello || badge || ['/portal/login/password', '/portal/passkey-options', '/portal/passkey'].includes(p) || p === '/portal/code' || m || verify || rq || removal || ['/order', '/portal', '/portal/login', '/portal/sign-out', '/portal/requests', '/portal/requests/new', '/portal/team', '/portal/team/invite', '/portal/account', '/portal/account/avatar', '/portal/account/avatar/remove', '/portal/avatar'].includes(p);
+      const known = welcome || hello || badge || (demo && p === '/portal/demo-sign-in') || ['/portal/login/password', '/portal/passkey-options', '/portal/passkey'].includes(p) || p === '/portal/code' || m || verify || rq || removal || ['/order', '/portal', '/portal/login', '/portal/sign-out', '/portal/requests', '/portal/requests/new', '/portal/team', '/portal/team/invite', '/portal/account', '/portal/account/avatar', '/portal/account/avatar/remove', '/portal/avatar'].includes(p);
       if (!known) return false;
       if (!any.take(ip)) { json(res, 429, { error: 'slow-down' }); return true; }
       const q = url.searchParams;
@@ -231,6 +231,12 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
           <button class="btn">Finish with a password</button>${info.hasEmail ? '<p class="muted">You can also get a sign-in link by email any time.</p>' : ''}</form>`,
           { script: '<script src="/assets/webauthn.js" defer></script><script src="/assets/passkey.js" defer></script>' });
         return true;
+      }
+      // The demo's one-tap customer sign-in (src/demo.js): the demo customer's own password, never typed.
+      if (demo && p === '/portal/demo-sign-in' && posting) {
+        const r = await app.portal.people.signIn(DEMO.customer.username, DEMO.customer.password);
+        if (r.error) return fail(res, '/portal/login', r), true;
+        return go(res, '/portal', setCookie(r.session)), true;
       }
       if (p === '/portal/login/password' && posting) {
         const r = await app.portal.people.signIn(form.get('username'), form.get('password'));
