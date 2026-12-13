@@ -2,6 +2,7 @@
 // (a QR code or an emailed link), confirm their email, and from then on sign in with a one-time link.
 import { esc, ago } from './html.js';
 import { DEMO, guestSignIn } from '../demo.js';
+import { tapForm } from '@potomac-solutions/kit/demo';
 import { layout, avatarHtml, avatarEditor } from './ui.js';
 import { partHelper } from './pages/details.js';
 import { qrSvg } from '../infra/qr.js';
@@ -146,7 +147,7 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
 
   /** A first request: no account, just a name and a phone. */
   function firstRequest(q, draft = null) {
-    return `<div class="head"><h1>Send us a request</h1></div>${flash(q)}${hoursNote()}
+    return `<div class="head"><h1>Send us a request</h1></div>${flash(q)}${demo ? '<p class="flash done" role="status">Demo: send this as someone new, any name and number, then follow it into the back office. Nothing is really sent.</p>' : hoursNote()}
       <p class="muted">No account needed. We’ll call or text you back, and you’ll get a page to follow it. Already have an account? <a href="/portal/login${draft ? '?draft=1' : ''}">Sign in</a>.</p>
       <form class="panel stack" method="post" action="/request">
         <h2>How we reach you</h2>
@@ -168,6 +169,7 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
     const sent = q.get('ok') === 'sent';
     return `<div class="head"><h1>${esc(r.request || r.partNumbers || 'Your request')}</h1></div>${sent ? '' : flash(q)}
       ${sent ? `<section class="panel stack" role="status"><h2>Thanks, ${esc(r.name)}. We’ve got it.</h2><p>It’s request #${r.id}. Someone at the counter will call or text you about it${r.email ? ', and we’ll email you when it moves' : ''}.</p><p><strong>Keep this page</strong> to check on it: bookmark it${r.email ? ', or use the link in your email' : ''}. It works for ${PORTAL.followDays} days.</p></section>` : ''}
+      ${demo && !r.closed ? `<section class="panel stack demo-loop"><h2>Demo: now answer it at the counter</h2><p>Your request is in the back office’s queue, like a phone call. Take it, then send an update and come back here to see it.</p><div class="row">${tapForm({ action: '/demo/sign-in', fields: { as: 'owner', next: `/calls/${r.id}` }, label: 'Open it in the back office', className: 'btn primary' })}</div></section>` : ''}
       <section class="panel stack"><p>${chip(r.kind, r.label)}</p>${r.partNumbers ? `<p>Part numbers: ${esc(r.partNumbers)}</p>` : ''}${r.vehicle ? `<p>${esc(r.vehicle)}</p>` : ''}</section>
       ${r.delivery ? `<section class="panel stack"><h2>Delivery</h2><p>${chip(r.delivery.status === 'delivered' ? 'done' : r.delivery.status === 'out' ? 'on-the-way' : 'looking', DELIVERY_LABEL[r.delivery.status])}</p><p>${esc(r.delivery.address)}${r.delivery.town ? `<br>${esc(r.delivery.town)}` : ''}</p></section>` : ''}
       <section class="panel stack"><h2>Updates</h2><ul class="list">${timeline}</ul></section>

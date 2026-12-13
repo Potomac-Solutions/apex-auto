@@ -232,6 +232,14 @@ export function createPortal({ db, audit, now, changed, details, calls, mailer, 
       changed({ type: 'call', id });
       return { ok: true };
     },
+    /** A fresh follow link for a first request, for staff to open what the customer sees. */
+    followLinkFor(who, callId) {
+      const no = deny(who, 'portal.update');
+      if (no) return no;
+      if (!firstOf(callId)) return { error: 'missing' };
+      audit.record(who.email, 'portal.follow-opened', `call:${callId}`, {});
+      return { ok: true, token: followLink(callId) };
+    },
     /** Stop the emails or texts about a first request. */
     followQuiet(token) {
       const v = this.follow(token);

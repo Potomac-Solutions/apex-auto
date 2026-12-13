@@ -263,3 +263,27 @@ test('in the demo, a visitor can send a first request with no account and the co
   const queue = await (await staff.get('/calls?view=unassigned')).text();
   assert.match(queue, /Alternator/);
 });
+
+test('the whole loop: a first request from the website, answered in the back office, seen on their page', async () => {
+  const visitor = browser();
+  assert.match(await (await visitor.get('/request')).text(), /Demo: send this as someone new/);
+  const sent = await visitor.post('/request', { name: 'Loop Tester', phone: '3045550177', request: 'Brake pads', fulfilment: 'pickup' });
+  const follow = sent.headers.get('location').split('?')[0];
+  const page = await (await visitor.get(follow)).text();
+  assert.match(page, /Demo: now answer it at the counter/);
+  const id = /name="next" value="\/calls\/(\d+)"/.exec(page)[1];
+  // One tap from their page lands on the call, signed in as the owner.
+  const into = await visitor.post('/demo/sign-in', { as: 'owner', next: `/calls/${id}` });
+  assert.equal(into.headers.get('location'), `/calls/${id}`);
+  const call = await (await visitor.get(`/calls/${id}`)).text();
+  assert.match(call, /A first request, no account yet\./);
+  assert.match(call, /action="\/calls\/\d+\/portal\/their-page"/);
+  // An update, then their page shows it.
+  await visitor.post(`/calls/${id}/portal/update`, { kind: 'available', message: 'In stock.', email: '1' });
+  const theirs = await visitor.post(`/calls/${id}/portal/their-page`);
+  assert.match(theirs.headers.get('location'), /^\/follow\/[\w-]+$/);
+  assert.match(await (await visitor.get(theirs.headers.get('location'))).text(), /In stock\./);
+  // Only a call page: anything else lands on Today.
+  assert.equal((await browser().post('/demo/sign-in', { as: 'owner', next: 'https://evil.example/' })).headers.get('location'), '/');
+  assert.equal((await browser().post('/demo/sign-in', { as: 'owner', next: '/staff/people' })).headers.get('location'), '/');
+});

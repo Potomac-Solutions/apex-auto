@@ -97,3 +97,6 @@ textarea { resize: vertical; max-width: 100%; }
 
 /* The first-request form's box for bots: off screen, never tabbed to. */
 .customer .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* The demo's loop (DEMO=1 only): a first request followed between the two halves. */
+.customer .demo-loop { border-left: 4px solid #ff6b1a; }

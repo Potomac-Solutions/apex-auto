@@ -64,7 +64,10 @@ export function callPortalPanel(ctx, got, closed) {
       <p class="muted">What you send here shows on their follow page${first.notify ? (first.email ? ' and goes to their email' : ' and goes to them by text') : '. They turned off emails and texts'}. Match them to a customer above; to give them an account, invite them from that customer’s page.</p>`
     : '<p class="muted">This came in online. What you send here shows on their page.</p>';
   const tell = first && !first.email ? 'Text them' : 'Email them';
-  return `<section class="panel stack" id="customer-portal"><h2>Customer portal</h2>${intro}${form.replace('> Email them</label>', `> ${tell}</label>`)}${timeline}</section>`;
+  const loop = ctx.demo && first && !closed
+    ? `<div class="demo-loop"><p><strong>Demo:</strong> send them an update, then see what they see.</p><form method="post" action="/calls/${call.id}/portal/their-page"><button class="btn">See their page</button></form></div>`
+    : '';
+  return `<section class="panel stack" id="customer-portal"><h2>Customer portal</h2>${intro}${loop}${form.replace('> Email them</label>', `> ${tell}</label>`)}${timeline}</section>`;
 }
 
 /** Pull the badge out of what a scan or a paste gave us: the bare code, or the address it is part of. */
@@ -161,6 +164,14 @@ export function portalRoutes(router) {
     const f = ctx.form;
     const r = await ctx.app.portal.postUpdate(ctx.who, id, { kind: f.get('kind') ?? '', message: f.get('message') ?? '', email: f.get('email') === '1', origin: originOf(ctx) });
     return ctx.redirect(`/calls/${id}#customer-portal`, r.error ? { problem: problem(r) } : { done: 'Sent.' });
+  });
+
+  // The demo's loop: from the call, open the first request's follow page as the customer sees it.
+  router.post('/calls/:id/portal/their-page', (ctx) => {
+    if (!ctx.demo) return ctx.notFound();
+    const r = ctx.app.portal.followLinkFor(ctx.who, Number(ctx.params.id));
+    if (r.error) return r.error === 'forbidden' ? ctx.forbidden() : ctx.redirect(`/calls/${Number(ctx.params.id)}`, { problem: problem(r) });
+    return ctx.redirect(`/follow/${r.token}`);
   });
 
   // A sheet to print and stand at the counter: scan it with a phone camera to get to online ordering.

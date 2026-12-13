@@ -309,7 +309,9 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
       const done = account ? await staff.signIn(account.email, account.password, { client: clientAddress(req, { proxies: config.proxies }) }) : null;
       if (!done?.ok) return redirect(res, '/staff/sign-in');
       res.setHeader('set-cookie', done.cookie);
-      return redirect(res, '/');
+      // The loop (a first request followed into the back office) lands on its call; nowhere else.
+      const next = String(form.get('next') ?? '');
+      return redirect(res, /^\/calls\/\d{1,9}$/.test(next) ? next : '/');
     }
 
     // The kit's staff routes: sign-in, sign-out, invitations, people, password.

@@ -197,3 +197,7 @@ body.app {
   .app table.grid.saved td:nth-child(3)::before { content: 'From: '; }
   .app table.grid.saved td form { display: inline-block; margin: .25rem .5rem 0 0; }
 }
+
+/* The demo's loop (DEMO=1 only): from a first request's call to what the customer sees. */
+.app .demo-loop { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .75rem 1rem; border-left: 4px solid #ff6b1a; background: color-mix(in srgb, #ff6b1a 8%, transparent); border-radius: 8px; }
+.app .demo-loop p { margin: 0; }
