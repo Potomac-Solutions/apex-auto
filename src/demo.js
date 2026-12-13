@@ -87,7 +87,8 @@ export const demoStrip = (_escape, where, { staff = false, customer = false } = 
  */
 export function staffTour(escape, { call = null, reports = false } = {}) {
   const step = (title, text) => `<li><strong>${title}</strong> ${text}</li>`;
-  return `<details class="panel tour" open><summary><h2>New here? Five things to try</h2></summary><ol>
+  return `<details class="panel tour" open><summary><h2>New here? Five things to try</h2></summary>
+    <p>Or try the whole loop: on <a href="/website">the website</a>, ask for a part as someone new, answer it here, and watch their page change.</p><ol>
     ${step(call ? `<a href="/calls/${Number(call.id)}">Take call #${Number(call.id)}</a>` : '<a href="/calls?view=unassigned">Take a waiting call</a>', `${call ? `(${escape(call.title)}). ` : ''}Tap Take this call, add the part and finish it the way your counter would.`)}
     ${step('Ask the part finder.', 'On a call with a vehicle, type the part. The AI isn’t switched on in this demo, so it answers from what the counter has taught it: try “water pump” on a 2008 Ford F-150 5.4L. In your store, the AI fills in what nobody has taught it yet.')}
     ${step('<a href="/deliveries">Move a delivery along.</a>', 'Mark one out for delivery or delivered. A customer with an online account sees it change.')}

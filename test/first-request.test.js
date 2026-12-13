@@ -113,3 +113,13 @@ test('without an email, updates go by text; the same phone can only send three a
   assert.match(staffPage.text, /goes to them by text/);
   assert.match(staffPage.text, /> Text them<\/label>/);
 });
+
+test('outside the demo, there is no loop: no demo notes, and staff can’t open the follow page', async () => {
+  const r = await web.app.portal.sendFirst({ ...ask, name: 'Plain', phone: '3045550122' }, {});
+  const me = browser();
+  const page = (await me(`/follow/${r.token}`)).text;
+  assert.doesNotMatch(page, /Demo:/);
+  assert.doesNotMatch((await me('/request')).text, /Demo:/);
+  assert.doesNotMatch((await olive(`/calls/${r.id}`)).text, /their-page/);
+  assert.equal((await olive(`/calls/${r.id}/portal/their-page`, { method: 'POST', form: {} })).status, 404);
+});
