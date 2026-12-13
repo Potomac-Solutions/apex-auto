@@ -38,6 +38,7 @@ With `DEMO=1` (set by `npm run demo`) the server is a demo anyone can try (`src/
 - Nobody can change a demo staff account: not its password, roles or name, or turn it off. Anything else a visitor does lasts until the next reset.
 - It exits once a day at 4 am Eastern. On Railway, the service's Settings use the "always" restart policy, so it starts again with fresh data, the same sign-ins, and calls dated today.
 - Backups are off, and nothing is really sold or sent.
+- A strip at the top of every page says it's a demo and moves between the website, the back office and a customer's account in one tap (`demoStrip` in `src/demo.js`, `/demo/sign-in` and `/portal/demo-sign-in`). The sign-in pages have one-tap buttons too.
 
 On Railway: set `DEMO=1`, `NODE_ENV=production`, `SESSION_SECRET` (32+ characters), `TRUSTED_PROXIES=1` and `PUBLIC_URL`. It needs no volume.
 

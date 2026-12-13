@@ -107,8 +107,11 @@ export function darker(hex, amount = 0.3) {
   return `#${part(16)}${part(8)}${part(0)}`;
 }
 
-/** Put the banner and the colour stylesheet into an HTML page as it goes out. */
-function injectInto(res, data) {
+/**
+ * Change an HTML page as it goes out: `transform(page)` gets the whole page and returns it changed.
+ * Anything that isn't HTML passes through untouched. The demo strip (src/demo.js) uses it too.
+ */
+export function injectHtml(res, transform) {
   const chunks = [];
   let html = null;
   const { write, end, writeHead } = res;
@@ -131,15 +134,20 @@ function injectInto(res, data) {
   res.end = function (chunk, encoding, done) {
     if (!decide()) { res.writeHead = writeHead; res.write = write; res.end = end; if (!res.headersSent) writeHead.call(res, res.statusCode); return end.call(res, chunk, encoding, done); }
     if (chunk && typeof chunk !== 'function') chunks.push(Buffer.from(chunk, typeof encoding === 'string' ? encoding : undefined));
-    let page = Buffer.concat(chunks).toString('utf8');
-    page = page.replace(/<\/head>/i, '<link rel="stylesheet" href="/preview.css"></head>');
-    page = page.replace(/<body([^>]*)>/i, (tag) => `${tag}${banner(data)}`);
+    const page = transform(Buffer.concat(chunks).toString('utf8'));
     res.removeHeader('content-length');
     res.setHeader('content-length', Buffer.byteLength(page));
     res.writeHead = writeHead; res.write = write; res.end = end;
     writeHead.call(res, res.statusCode);
     return end.call(res, page, 'utf8', typeof chunk === 'function' ? chunk : typeof encoding === 'function' ? encoding : done);
   };
+}
+
+/** Put the banner and the colour stylesheet into an HTML page as it goes out. */
+function injectInto(res, data) {
+  injectHtml(res, (page) => page
+    .replace(/<\/head>/i, '<link rel="stylesheet" href="/preview.css"></head>')
+    .replace(/<body([^>]*)>/i, (tag) => `${tag}${banner(data)}`));
 }
 
 /**

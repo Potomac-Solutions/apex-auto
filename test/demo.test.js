@@ -106,10 +106,104 @@ test('the demo has the customer’s requests at every stage, deliveries on the b
   assert.deepEqual(app.parts.needsAi(counter, { vehicle: { year: '2008', make: 'Ford', model: 'F-150', engine: '5.4L' }, term: 'water pump' }), { ok: true, ai: false }, 'the tour’s example answers without the AI');
 });
 
-test('the tour on Today links to a real waiting call and names the customer sign-in', async () => {
+test('the tour on Today links to a real waiting call and points to the customer’s side', async () => {
   const { staffTour, DEMO: demo } = await import('../src/demo.js');
   const html = staffTour((s) => String(s).replace(/</g, '&lt;'), { call: { id: 42, title: 'Battery <for> a truck' }, reports: true });
   assert.match(html, /href="\/calls\/42"/);
   assert.match(html, /Battery &lt;for> a truck/);
-  assert.ok(html.includes(demo.customer.username) && html.includes('/reports'));
+  assert.ok(html.includes(demo.customer.business) && html.includes('/reports'));
+  assert.match(html, /Take this call/, 'says the button the call page shows');
+});
+
+// ---- Getting to the back office: the strip and one-tap sign-ins (2026-12-12) ----
+
+/** A fetch that keeps cookies, as a browser would, and posts from this site. */
+function browser() {
+  let jar = '';
+  const keep = (res) => {
+    for (const one of res.headers.getSetCookie?.() ?? []) {
+      const pair = one.split(';')[0];
+      const name = pair.split('=')[0];
+      jar = jar.split('; ').filter((kv) => kv && !kv.startsWith(`${name}=`)).concat(pair).join('; ');
+    }
+    return res;
+  };
+  return {
+    get: async (path) => keep(await fetch(`${base}${path}`, { headers: { cookie: jar }, redirect: 'manual' })),
+    post: async (path, fields = {}, origin = base) => keep(await fetch(`${base}${path}`, { method: 'POST', headers: { cookie: jar, origin, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields), redirect: 'manual' })),
+  };
+}
+const strip = (html) => /<div class="demo-strip" id="demo-strip"[\s\S]*?<\/div><\/div>/.exec(html)?.[0] ?? '';
+
+test('the public page says a back office comes with it, one tap away', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /<link rel="stylesheet" href="\/assets\/demo.css">/);
+  const said = strip(html);
+  assert.match(said, /comes with a back office for the counter: phone calls, finding the right part, and deliveries/);
+  assert.match(said, /action="\/demo\/sign-in"><input type="hidden" name="as" value="owner"><button class="demo-btn demo-main">See the back office/);
+  assert.match(said, /action="\/portal\/demo-sign-in"><button class="demo-btn">Be a customer/);
+  assert.match(said, /href="https:\/\/potomac.solutions\/"/);
+  assert.equal((await fetch(`${base}/assets/demo.css`)).status, 200);
+});
+
+test('one tap signs in to the back office, which links back to the website and a customer’s account', async () => {
+  const visitor = browser();
+  const signed = await visitor.post('/demo/sign-in', { as: 'owner' });
+  assert.equal(signed.status, 303);
+  assert.equal(signed.headers.get('location'), '/');
+  const today = await (await visitor.get('/')).text();
+  assert.match(today, /Marcy Brooks/, 'signed in as the demo owner');
+  const said = strip(today);
+  assert.match(said, /You’re in the back office/);
+  assert.match(said, /href="\/website">The website/);
+  assert.match(said, /action="\/portal\/demo-sign-in"/);
+  // The website, while signed in: its strip goes back, it doesn't sign in again.
+  const site = await (await visitor.get('/website')).text();
+  assert.match(site, /What are you working on\?/);
+  assert.match(strip(site), /href="\/">Back to the back office/);
+  // Each role.
+  for (const [as, name] of [['manager', 'Tom Reyes'], ['staff', 'Jo Kimura']]) {
+    const other = browser();
+    await other.post('/demo/sign-in', { as });
+    assert.match(await (await other.get('/')).text(), new RegExp(name), as);
+  }
+});
+
+test('one tap signs in as the demo customer, and the back office stays signed in beside it', async () => {
+  const visitor = browser();
+  await visitor.post('/demo/sign-in', { as: 'owner' });
+  const tapped = await visitor.post('/portal/demo-sign-in');
+  assert.equal(tapped.status, 303);
+  assert.equal(tapped.headers.get('location'), '/portal');
+  const portal = await (await visitor.get('/portal')).text();
+  assert.match(portal, new RegExp(DEMO.customer.business.toUpperCase().replace(/ /g, '\\s+'), 'i'));
+  assert.match(strip(portal), /You’re a customer of the store/);
+  assert.match(await (await visitor.get('/')).text(), /Marcy Brooks/, 'still in the back office');
+});
+
+test('the one-tap sign-ins take only demo roles, from this site only, and only in the demo', async () => {
+  const visitor = browser();
+  for (const as of ['', 'admin', '__proto__', 'constructor']) {
+    const res = await visitor.post('/demo/sign-in', { as });
+    assert.equal(res.headers.get('location'), '/staff/sign-in', as);
+  }
+  assert.equal((await visitor.get('/calls')).headers.get('location'), '/staff/sign-in', 'not signed in');
+  assert.equal((await visitor.post('/demo/sign-in', { as: 'owner' }, 'https://evil.example')).status, 403, 'another site can’t sign a visitor in');
+
+  const plainDb = openDatabase(':memory:');
+  migrate(plainDb);
+  await seedDemo({ db: plainDb, log: () => {} });
+  const plain = await createWeb({ db: plainDb, config, demo: false, ai: { enabled: false } });
+  await new Promise((resolve) => plain.server.listen(0, '127.0.0.1', resolve));
+  const root = `http://127.0.0.1:${plain.server.address().port}`;
+  const post = (path) => fetch(`${root}${path}`, { method: 'POST', headers: { origin: root, 'content-type': 'application/x-www-form-urlencoded' }, body: 'as=owner', redirect: 'manual' });
+  const tries = [await post('/demo/sign-in'), await post('/portal/demo-sign-in')];
+  const home = await (await fetch(`${root}/`)).text();
+  const site = await fetch(`${root}/website`, { redirect: 'manual' });
+  plain.server.closeAllConnections?.();
+  await new Promise((resolve) => plain.server.close(resolve));
+  plainDb.close();
+  for (const res of tries) assert.ok(!(res.headers.getSetCookie?.() ?? []).length, 'no session without DEMO');
+  assert.ok(!home.includes('demo-strip') && !home.includes('demo.css'), 'no strip without DEMO');
+  assert.notEqual(site.status, 200, 'no /website without DEMO');
 });
