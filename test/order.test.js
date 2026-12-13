@@ -45,8 +45,11 @@ test('the public part finder: what they typed waits through sign-in, fills the f
 
   const order = await me('/order?year=2016&make=Ford&model=F-150&part=Front+brake+pads%3Cscript%3E&vin=1ftew1eg5gfa00000');
   assert.equal(order.status, 303);
-  assert.equal(order.location, '/portal/login?draft=1', 'signed out: sign in first');
+  assert.equal(order.location, '/request', 'signed out: the no-account form, with a way to sign in');
   assert.ok(jar.has('parts_draft'));
+  const first = await me('/request');
+  assert.match(first.text, />Front brake pads script<\/textarea>/, 'the no-account form is filled in too');
+  assert.match(first.text, /href="\/portal\/login\?draft=1">Sign in</);
   const login = await me('/portal/login?draft=1');
   assert.match(login.text, /Your request \(Front brake pads script for a 2016 Ford F-150\) is saved/);
   assert.doesNotMatch(login.text, /<script>/);

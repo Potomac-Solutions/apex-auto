@@ -2,6 +2,14 @@
 
 Customers send parts requests online and follow them without calling. Staff see them in the same queue as phone calls (marked **Web**).
 
+## A first request, no account
+Anyone can send a request without an account at `/request`. The public page's part finder (`/order`) goes there when nobody is signed in, and the sign-in page links to it.
+- They give a **name and phone** (required), an email and a business (optional), and the same request form a signed-in customer fills in.
+- It becomes a web call (`source = portal`) with `caller_name` and `caller_phone` set and **no customer**, like a phone call. The notes say it's a first request, with the business and email. The counter matches it to a customer as usual, and can then invite them to an account from the customer's page.
+- They follow it on a private page, `/follow/<token>` (30 days; only a hash is kept). They can add a note there and turn off updates.
+- Updates from the call page go to their email, or by text when they gave no email. Each one carries a fresh follow link, because the token itself is never stored.
+- Limits: 3 a day per phone number, 30 an hour in all, 10 an hour per address, and a hidden box for bots. Posts must come from the site.
+
 ## Joining
 - Accounts exist only through an **invite**: a QR code (drawn here by Symbology, nothing sent to another service) a rep shows from the customer's page (or an emailed link), or one a member of that business shows from **Team**.
 - An invite is 48 hours, ten people at most, and can be turned off from the customer's page. Only a hash is stored.
@@ -26,7 +34,7 @@ Set `MAIL_PROVIDER=resend`, `RESEND_API_KEY`, `MAIL_FROM`, and `PUBLIC_URL` (ema
 Per-address and per-IP rate limits on joining, sign-in and uploads; 20 requests a day per person; staff invites limited per hour.
 
 ## Not built yet
-SMS sign-in (a Twilio version of the same one-time link), prices and ordering/payment, inventory or POS links, reading stamped part numbers from photos.
+Photos and measurements on a follow page (a signed-in request and a private link have them). SMS sign-in (a Twilio version of the same one-time link), prices and ordering/payment, inventory or POS links, reading stamped part numbers from photos.
 
 
 ## One person, one link (since migration 014)

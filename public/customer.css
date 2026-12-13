@@ -94,3 +94,6 @@ body.customer {
 
 /* Text boxes grow taller, never wider than the page. */
 textarea { resize: vertical; max-width: 100%; }
+
+/* The first-request form's box for bots: off screen, never tabbed to. */
+.customer .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

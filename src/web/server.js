@@ -294,7 +294,7 @@ export async function createWeb({ db, config, demo = process.env.DEMO === '1', n
     const customerLink = /^\/d\/([A-Za-z0-9_-]{20,80})(?:\/(details|photo|assist))?\/?$/.exec(url.pathname);
     if (customerLink) return customer.handle(req, res, url, { token: customerLink[1], action: customerLink[2], posting, form, raw, nonce, ip: clientAddress(req, { proxies: config.proxies }) });
 
-    if (url.pathname === '/order' || url.pathname === '/portal' || url.pathname.startsWith('/portal/') || url.pathname.startsWith('/join/') || url.pathname.startsWith('/welcome/') || url.pathname.startsWith('/hello/') || url.pathname.startsWith('/badge/')) {
+    if (url.pathname === '/order' || url.pathname === '/request' || url.pathname.startsWith('/follow/') || url.pathname === '/portal' || url.pathname.startsWith('/portal/') || url.pathname.startsWith('/join/') || url.pathname.startsWith('/welcome/') || url.pathname.startsWith('/hello/') || url.pathname.startsWith('/badge/')) {
       if (await portal.handle(req, res, url, { posting, form, raw, nonce, ip: clientAddress(req, { proxies: config.proxies }) })) return;
     }
 
