@@ -2,7 +2,7 @@
 import { ago, duration, esc, when } from '../html.js';
 import { badge, button, callBadges, empty, stat } from '../ui.js';
 import { OUTCOMES } from '../../domain/call.js';
-import { STATUS_LABEL as DELIVERY_LABEL } from '../../domain/delivery.js';
+import { STATUS_LABEL as DELIVERY_LABEL, townAfter } from '../../domain/delivery.js';
 import { deliverySteps } from './delivery.js';
 import { can } from '../../domain/permissions.js';
 import { csv, series } from '@potomac-solutions/kit/reports';
@@ -40,7 +40,7 @@ export function overviewRoutes(router) {
     const day = new Intl.DateTimeFormat('en-US', { timeZone: ctx.config.zone, weekday: 'long', month: 'long', day: 'numeric' }).format(ctx.now());
     // What still has to get to a customer. It stays here until someone marks it delivered.
     const going = app.delivery.list(who).active ?? [];
-    const deliveries = going.length ? `<section class="panel"><h2>To deliver <a class="muted" href="/deliveries">See all</a></h2><ul class="plain">${going.slice(0, 8).map((d) => `<li><span><a href="/calls/${d.call_id}">#${d.call_id} ${esc(d.customer_name || d.caller_name || 'Cash customer')}</a><small>${esc(DELIVERY_LABEL[d.status])} · ${esc(d.address || d.customer_address || 'Usual address')}${d.town ? `, ${esc(d.town)}` : ''}</small></span><span class="row steps">${deliverySteps(d.call_id, d, 'list')}</span></li>`).join('')}</ul></section>` : '';
+    const deliveries = going.length ? `<section class="panel"><h2>To deliver <a class="muted" href="/deliveries">See all</a></h2><ul class="plain">${going.slice(0, 8).map((d) => `<li><span><a href="/calls/${d.call_id}">#${d.call_id} ${esc(d.customer_name || d.caller_name || 'Cash customer')}</a><small>${esc(DELIVERY_LABEL[d.status])} · ${esc(d.address || d.customer_address || 'Usual address')}${townAfter(d.address || d.customer_address, d.town) ? `, ${esc(d.town)}` : ''}</small></span><span class="row steps">${deliverySteps(d.call_id, d, 'list')}</span></li>`).join('')}</ul></section>` : '';
     return ctx.send('Today', `
 <div class="head"><div><h1>Today</h1><p class="muted">${esc(day)}</p></div></div>
 ${ctx.demo ? staffTour(esc, { call: app.calls.queue(who, { view: 'unassigned', limit: 1 }).calls?.[0] ?? null, reports: can(who, 'report.view') }) : ''}

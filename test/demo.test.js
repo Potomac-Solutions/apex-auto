@@ -205,5 +205,36 @@ test('the one-tap sign-ins take only demo roles, from this site only, and only i
   plainDb.close();
   for (const res of tries) assert.ok(!(res.headers.getSetCookie?.() ?? []).length, 'no session without DEMO');
   assert.ok(!home.includes("demo-strip"), "no strip without DEMO");
+  assert.match(home, /href="tel:\+15550100142"/, 'a real store’s buttons dial');
   assert.notEqual(site.status, 200, 'no /website without DEMO');
+});
+
+test('in the demo, the made-up number and address explain themselves instead of dialling', async () => {
+  const html = await (await fetch(`${base}/`)).text();
+  assert.ok(!html.includes('href="tel:'), 'nothing dials a made-up number');
+  assert.match(html, /href="\/demo\/made-up\?what=call">Ask for a trade account/);
+  assert.match(html, /href="\/demo\/made-up\?what=directions"[^>]*>Get directions/);
+  const call = await (await fetch(`${base}/demo/made-up?what=call`)).text();
+  assert.match(call, /In your store, this calls your counter/);
+  assert.match(await (await fetch(`${base}/demo/made-up?what=directions`)).text(), /In your store, this opens the map/);
+});
+
+test('the demo has a page of the order notebook with some still waiting, and the owner sees it', async () => {
+  const count = (sql) => db.prepare(sql).get().n;
+  assert.equal(count('SELECT COUNT(*) AS n FROM special_orders'), 7);
+  assert.equal(count('SELECT COUNT(*) AS n FROM special_orders WHERE received = 0'), 3);
+  const visitor = browser();
+  await visitor.post('/demo/sign-in', { as: 'owner' });
+  assert.match(await (await visitor.get('/orders')).text(), /D41371/);
+});
+
+test('on a call nobody has, taking it comes first; the town is said once', async () => {
+  const visitor = browser();
+  await visitor.post('/demo/sign-in', { as: 'staff' });
+  const open = db.prepare("SELECT id FROM calls WHERE assignee IS NULL AND status = 'open' ORDER BY id LIMIT 1").get();
+  const page = await (await visitor.get(`/calls/${open.id}`)).text();
+  const take = page.indexOf('class="panel take-first"');
+  assert.ok(take > 0 && take < page.indexOf('<h2>Caller</h2>'), 'Take this call before the caller');
+  assert.ok(page.indexOf('Where does it stand?') === -1 || page.indexOf('Where does it stand?') > page.indexOf('id="call-form"'), 'the ways to finish come after the details');
+  assert.doesNotMatch(await (await visitor.get('/')).text(), /Brookside, OH, Brookside, OH/);
 });

@@ -7,7 +7,7 @@ import { formatPhone } from '../../domain/phone.js';
 import { detailsPanel } from './details.js';
 import { tierBadge } from './customers.js';
 import { deliveryPanel, deliverySteps } from './delivery.js';
-import { STATUS_LABEL as DELIVERY_LABEL } from '../../domain/delivery.js';
+import { STATUS_LABEL as DELIVERY_LABEL, townAfter } from '../../domain/delivery.js';
 import { callPortalPanel } from './portal.js';
 import { suggestionsPanel } from './watch.js';
 import { partsPanel, vehiclePanels } from './vehicles.js';
@@ -218,7 +218,7 @@ async function workspace(ctx, got) {
     const known = app.delivery.knownFor(call.id);
     const tap = (action, name, value, label, on = false) => `<form method="post" action="/calls/${call.id}/action"><input type="hidden" name="action" value="${action}"><input type="hidden" name="${name}" value="${value}"><button class="btn${on ? ' on' : ''}"${on ? ' aria-pressed="true"' : ''}>${label}</button></form>`;
     const deliver = d
-      ? `<div class="wrap-delivery"><span><strong>Delivery: ${esc(DELIVERY_LABEL[d.status])}</strong><small>${esc(d.address || 'Usual address (on their account)')}${d.town ? `, ${esc(d.town)}` : ''}</small></span><div class="row">${deliverySteps(call.id, d)}</div></div>`
+      ? `<div class="wrap-delivery"><span><strong>Delivery: ${esc(DELIVERY_LABEL[d.status])}</strong><small>${esc(d.address || 'Usual address (on their account)')}${townAfter(d.address, d.town) ? `, ${esc(d.town)}` : ''}</small></span><div class="row">${deliverySteps(call.id, d)}</div></div>`
       : known
         ? `<form method="post" action="/calls/${call.id}/delivery"><button class="btn primary">Deliver it</button></form>`
         : `<form method="post" action="/calls/${call.id}/delivery" class="wrap-cash"><label class="sr" for="wrap-address">Delivery address</label><input id="wrap-address" name="address" maxlength="200" required placeholder="Delivery address (cash customer)"><button class="btn primary">Deliver it</button></form>`;
@@ -246,9 +246,11 @@ async function workspace(ctx, got) {
         ${!finished && call.help === 'normal' ? frm('help', 'Need a hand', '') : ''}
         ${!finished && call.help !== 'normal' ? frm('help-cleared', 'Got it, no help needed') : ''}
       </div>
+      ${!finished && (staffOptions || can(who, 'call.assign')) ? '<details class="fold people-fold"><summary>Ask, nudge or hand it to someone</summary>' : ''}
       ${!finished && call.help === 'normal' && staffOptions ? `<form method="post" action="/calls/${call.id}/action" class="row"><input type="hidden" name="action" value="help"><label class="sr" for="help-from">Ask</label><select id="help-from" name="from">${staffOptions}</select>${button(page, 'Ask them', { variant: 'outline', size: 'sm' })}</form>` : ''}
       ${!finished && staffOptions ? `<form method="post" action="/calls/${call.id}/nudge" class="stack nudge-form"><div class="row"><label class="sr" for="nudge-to">Nudge</label><select id="nudge-to" name="to">${staffOptions}</select><label class="sr" for="nudge-msg">Message</label><input id="nudge-msg" name="message" maxlength="200" placeholder="Optional note"></div>${button(page, 'Nudge them', { variant: 'outline', size: 'sm' })}</form>` : ''}
-      ${can(who, 'call.assign') && !finished ? `<form method="post" action="/calls/${call.id}/action" class="row"><input type="hidden" name="action" value="assign"><label class="sr" for="assign-to">Assign to</label><select id="assign-to" name="to"><option value="">Nobody</option>${people.list().map((p) => `<option value="${esc(p.email)}"${p.email === call.assignee ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${button(page, 'Assign', { variant: 'outline', size: 'sm' })}</form>` : ''}`;
+      ${can(who, 'call.assign') && !finished ? `<form method="post" action="/calls/${call.id}/action" class="row"><input type="hidden" name="action" value="assign"><label class="sr" for="assign-to">Assign to</label><select id="assign-to" name="to"><option value="">Nobody</option>${people.list().map((p) => `<option value="${esc(p.email)}"${p.email === call.assignee ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${button(page, 'Assign', { variant: 'outline', size: 'sm' })}</form>` : ''}
+      ${!finished && (staffOptions || can(who, 'call.assign')) ? '</details>' : ''}`;
 
   const vp = vehiclePanels(ctx, got, closed);
   // The vehicle comes from "What do they need?" (a VIN typed there is decoded). Only the customer's
@@ -274,15 +276,15 @@ async function workspace(ctx, got) {
 <div class="badges">${callBadges(page, call, people)}${call.outcome ? badge(page, 'primary', OUTCOMES[call.outcome]) : ''}<a class="btn" href="/calls/${call.id}/print" target="_blank" rel="noopener">Print</a></div></div>
 <div class="workspace">
 <div class="main-col">
+  ${!closed && !call.assignee ? `<section class="panel take-first"><p>Nobody has this call yet.</p>${frm('claim', 'Take this call', '', 'primary')}</section>` : ''}
   <section class="panel"><h2>Caller</h2>${lookup}</section>
   ${closed && !lineData.lines.length ? '' : quickEntry(ctx, call, lineData, closed)}
-  ${wrap}
   ${callPortalPanel(ctx, got, closed)}
   <form method="post" action="/calls/${call.id}/save" id="call-form" data-call="${call.id}" data-me="${esc(who.email)}" data-revision="${call.revision}" autocomplete="off">
     <input type="hidden" name="revision" value="${call.revision}">
     <details class="fold details-fold"${lineData.lines.length ? '' : ' open'}><summary>Request and vehicle details</summary>
     <section class="panel stack"><h2>The request</h2>
-      ${field(page, { label: 'What do they need?', name: 'request', value: call.request, rows: 3, ...lock })}
+      ${field(page, { label: 'What they asked for, in their words', name: 'request', value: call.request, rows: 3, ...lock })}
       <div class="two">${field(page, { label: 'Part number(s) they gave', name: 'part_numbers', value: call.part_numbers, ...lock })}${field(page, { label: 'Quantity', name: 'quantity', value: call.quantity == null ? '' : String(call.quantity), inputmode: 'numeric', ...lock })}</div>
       ${customer ? '' : `<div class="two">${field(page, { label: 'Caller’s name', name: 'caller_name', value: call.caller_name, autocomplete: 'off', ...lock })}${field(page, { label: 'Callback number', name: 'caller_phone', value: call.caller_phone, type: 'tel', ...lock })}</div>`}
     </section>
@@ -296,6 +298,7 @@ async function workspace(ctx, got) {
     ${closed ? '' : `<div class="savebar"><span id="save-state" role="status" aria-live="polite" class="muted">Saves as you type.</span><noscript><button type="submit" class="btn primary">Save</button></noscript><button type="submit" class="btn primary js-only">Save now</button></div>`}
   </form>
   ${deliveryPanel(ctx, got, closed)}
+  ${wrap}
 </div>
 <aside class="side-col">
   <section class="panel"><h2>Work it</h2>${actions}</section>

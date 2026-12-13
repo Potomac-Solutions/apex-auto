@@ -49,7 +49,7 @@ const BASE_SHOP = Object.freeze({
     ['brakes', 'Brakes', 'Pads, rotors, calipers and hardware, matched to your vehicle.', 'Brake pads and rotors'],
     ['electrical', 'Batteries and electrical', 'Free battery and charging tests, and the starter or alternator if it’s not the battery.', 'Battery'],
     ['engine', 'Engine and maintenance', 'Filters, plugs, belts, gaskets and the oil to go with them.', 'Oil change kit'],
-    ['trucks', 'Trucks and SUVs', 'Heavy-duty parts for the work truck and the family hauler.', 'Front brake pads'],
+    ['trucks', 'Trucks and SUVs', 'Heavy-duty parts for the work truck and the family hauler.', 'Heavy-duty shocks'],
   ],
   // Makes offered in the part finder; anything else can be typed.
   makes: ['Acura', 'Audi', 'BMW', 'Buick', 'Cadillac', 'Chevrolet', 'Chrysler', 'Dodge', 'Ford', 'GMC', 'Honda', 'Hyundai', 'Infiniti', 'Jeep', 'Kia', 'Lexus', 'Lincoln', 'Mazda', 'Mercedes-Benz', 'Mitsubishi', 'Nissan', 'Ram', 'Subaru', 'Tesla', 'Toyota', 'Volkswagen', 'Volvo', 'John Deere', 'Kubota'],

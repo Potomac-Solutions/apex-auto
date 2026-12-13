@@ -416,3 +416,6 @@ label.inline { display: inline-flex; align-items: center; gap: 0.4rem; }
 .tour:not([open]) summary h2::after { content: " (show)"; }
 .tour ol { margin: .8rem 0 0; padding-left: 1.3rem; display: grid; gap: .55rem; }
 .tour .muted { margin-top: .8rem; }
+
+/* Text boxes grow taller, never wider than the page. */
+textarea { resize: vertical; max-width: 100%; }

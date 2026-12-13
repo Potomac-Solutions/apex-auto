@@ -2,7 +2,7 @@
 import { esc, when } from '../html.js';
 import { badge, say } from '../ui.js';
 import { can } from '../../domain/permissions.js';
-import { STATUS_LABEL, NEXT, deliveryTowns } from '../../domain/delivery.js';
+import { STATUS_LABEL, NEXT, deliveryTowns, townAfter } from '../../domain/delivery.js';
 import { formatPhone } from '../../domain/phone.js';
 
 const WORDS = { address: 'Say where it’s going.', delivered: 'That delivery is already done.', status: 'That can’t happen from here.' };
@@ -36,7 +36,7 @@ export function deliveryPanel(ctx, got, closed) {
   if (!d) return can(who, 'call.edit') && !closed ? `<section class="panel stack" id="delivery"><h2>Delivery</h2><details><summary>Needs delivering</summary>${form('Add delivery')}</details></section>` : '';
   const steps = editable ? NEXT[d.status].map((s) => `<form method="post" action="/calls/${call.id}/delivery/status"><input type="hidden" name="status" value="${s}"><button class="btn${s === NEXT[d.status][0] ? ' primary' : ''}">${esc(NEXT_LABEL[s])}</button></form>`).join('') : '';
   return `<section class="panel stack" id="delivery"><h2>Delivery ${badge(ctx.page, VARIANT[d.status], STATUS_LABEL[d.status])}</h2>
-    <p><strong>${esc(d.address || ON_FILE)}</strong>${d.town ? `<br>${esc(d.town)}` : ''}${d.note ? `<br><small>${esc(d.note)}</small>` : ''}</p>
+    <p><strong>${esc(d.address || ON_FILE)}</strong>${townAfter(d.address, d.town) ? `<br>${esc(d.town)}` : ''}${d.note ? `<br><small>${esc(d.note)}</small>` : ''}</p>
     ${d.outside ? '<p class="flash problem" role="alert">That’s outside the usual delivery area. Check with the customer before promising it.</p>' : ''}
     ${steps ? `<div class="row">${steps}</div>` : ''}
     ${editable ? `<details><summary>Change the address</summary>${form('Save')}</details><form method="post" action="/calls/${call.id}/delivery/remove"><button class="link">Not a delivery after all</button></form>` : `<p class="muted">${d.delivered_at ? `Delivered ${esc(when(d.delivered_at, config.zone))}.` : ''}</p>`}</section>`;
@@ -45,7 +45,7 @@ export function deliveryPanel(ctx, got, closed) {
 const stop = (d, ctx) => `<tr><td class="num"><a href="/calls/${d.call_id}">#${d.call_id}</a></td>
   <td><strong>${esc(d.customer_name || d.caller_name || 'Unknown')}</strong><small>${esc(formatPhone(d.customer_phone || d.caller_phone || ''))}</small></td>
   <td>${esc(d.request || d.part_numbers || '')}</td>
-  <td>${esc(d.address || d.customer_address || ON_FILE)}<small>${esc(d.town)}${d.outside ? ' · outside the usual area' : ''}${d.note ? ` · ${esc(d.note)}` : ''}</small></td>
+  <td>${esc(d.address || d.customer_address || ON_FILE)}<small>${esc(townAfter(d.address || d.customer_address, d.town))}${d.outside ? ' · outside the usual area' : ''}${d.note ? ` · ${esc(d.note)}` : ''}</small></td>
   <td>${badge(ctx.page, VARIANT[d.status], STATUS_LABEL[d.status])}${d.status !== 'delivered' && can(ctx.who, 'call.edit') ? `<div class="row steps">${deliverySteps(d.call_id, d, 'list')}</div>` : ''}</td></tr>`;
 
 const knownSetting = (on) => `<section class="panel stack"><h2>Addresses</h2>
@@ -84,7 +84,7 @@ export function deliveryRoutes(router) {
   router.get('/deliveries', (ctx) => {
     const r = ctx.app.delivery.list(ctx.who);
     if (r.error) return ctx.forbidden();
-    const table = (rows) => `<div class="scroll-x"><table class="grid compact"><thead><tr><th>Call</th><th>Customer</th><th>What</th><th>Where</th><th>Status</th></tr></thead><tbody>${rows.map((d) => stop(d, ctx)).join('')}</tbody></table></div>`;
+    const table = (rows) => `<div class="scroll-x"><table class="grid compact stops"><thead><tr><th>Call</th><th>Customer</th><th>What</th><th>Where</th><th>Status</th></tr></thead><tbody>${rows.map((d) => stop(d, ctx)).join('')}</tbody></table></div>`;
     return ctx.send('Deliveries', `<div class="head"><h1>Deliveries</h1><div class="row">${r.active.length ? '<a class="btn" href="/deliveries/print" target="_blank" rel="noopener">Driver sheet</a>' : ''}</div></div>
       <section class="panel stack"><h2>To go out</h2>${r.active.length ? table(r.active) : '<p class="muted">Nothing waiting to be delivered. Add a delivery from a call.</p>'}</section>
       ${r.recent.length ? `<section class="panel stack"><h2>Delivered in the last day</h2>${table(r.recent)}</section>` : ''}

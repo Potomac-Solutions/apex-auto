@@ -116,7 +116,7 @@
   const remove = (l) => send({ action: 'remove', line: l.id });
   const onKey = (event) => { if (event.key === 'Escape') { text = ''; problem = ''; } };
 
-  $effect(() => { if (!closed && !lines.length) input?.focus(); });
+  $effect(() => { if (!closed && !lines.length) input?.focus({ preventScroll: true }); });
 </script>
 
 <div class="qe">
