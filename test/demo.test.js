@@ -238,3 +238,28 @@ test('on a call nobody has, taking it comes first; the town is said once', async
   assert.ok(page.indexOf('Where does it stand?') === -1 || page.indexOf('Where does it stand?') > page.indexOf('id="call-form"'), 'the ways to finish come after the details');
   assert.doesNotMatch(await (await visitor.get('/')).text(), /Brookside, OH, Brookside, OH/);
 });
+
+test('with no AI key, the demo’s scan page says so and shows the pages it already read', async () => {
+  const visitor = browser();
+  await visitor.post('/demo/sign-in', { as: 'owner' });
+  const scan = await (await visitor.get('/orders/scan')).text();
+  assert.match(scan, /The AI isn’t switched on in this demo/);
+  assert.match(scan, /href="\/orders">See two pages it already read/);
+  assert.doesNotMatch(scan, /to see what is missing|Ask the owner to open System check/, 'no dead end for a visitor');
+  assert.match(await (await visitor.get('/')).text(), /The AI isn’t switched on in this demo, so it answers from what the counter has taught it/);
+});
+
+test('in the demo, a visitor can send a first request with no account and the counter sees it', async () => {
+  const visitor = browser();
+  const order = await visitor.get('/order?year=2014&make=Ford&model=Transit&part=Alternator');
+  assert.equal(order.headers.get('location'), '/request');
+  const form = await (await visitor.get('/request')).text();
+  assert.match(form, /Send us a request/);
+  assert.match(strip(form), /See the back office/, 'the strip still offers the back office');
+  const sent = await visitor.post('/request', { name: 'Visitor', phone: '3045550142', request: 'Alternator', fulfilment: 'pickup' });
+  assert.match(sent.headers.get('location'), /^\/follow\/[\w-]+\?ok=sent$/);
+  const staff = browser();
+  await staff.post('/demo/sign-in', { as: 'owner' });
+  const queue = await (await staff.get('/calls?view=unassigned')).text();
+  assert.match(queue, /Alternator/);
+});

@@ -40,13 +40,14 @@ const SAYS = {
   'picture-size': 'That photo is too big. Try another one.',
   'passkey': 'That passkey didn’t work. Try again, or use a username and password.',
 };
-const GOOD = { sent: 'Thank you. We’ve got it.', saved: 'Saved.', mailed: 'Done. If that address can be used, a link is on its way.', invited: 'Invite sent.', removed: 'Removed.', note: 'Note added.' };
+const GOOD = { sent: 'Thank you. We’ve got it.', saved: 'Saved.', mailed: 'Done. If that address can be used, a link is on its way.', invited: 'Invite sent.', removed: 'Removed.', note: 'Note added.', quiet: 'Done. We won’t send any more about this request.' };
 
 export function createPortalPages({ app, config, zubra, now, demo = false, repName = (e) => e }) {
   const any = createLimiter({ max: 120, windowMs: 60_000, now });
   const sends = createLimiter({ max: 10, windowMs: 10 * 60_000, now }); // anything that sends an email, per address
   const uploads = createLimiter({ max: 20, windowMs: 60_000, now });
   const bad = createLimiter({ max: 20, windowMs: 5 * 60_000, now });
+  const firsts = createLimiter({ max: 10, windowMs: 60 * 60_000, now }); // first requests, per address
   const nav = '<nav aria-label="Main"><a href="/portal">Requests</a><a href="/portal/requests/new">New request</a><a href="/portal/team">Team</a><a href="/portal/code">My code</a><a href="/portal/account">Account</a></nav>';
 
   /** Emailed links must point at our own address, never at whatever Host header arrived. */
@@ -117,12 +118,10 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
     return `<p class="flash" role="status">${esc(state.text.replace(/^Closed(?: today \([^)]*\))?\.\s*Opens/, 'We’re closed. We’ll see this when we open').replace(/\.$/, ''))}. For something urgent, call ${esc(SHOP.phone)}.</p>`;
   }
 
-  function newRequest(acct, q, draft = null) {
-    const d = draft ?? {};
+  /** The request form's fields, the same signed in or not. */
+  function requestFields(d = {}) {
     const val = (v) => (v ? ` value="${esc(v)}"` : '');
-    return `<div class="head"><h1>New request</h1><a class="btn" href="/portal">Back</a></div>${flash(q)}${hoursNote()}
-      <form class="panel stack" method="post" action="/portal/requests">
-        <label>What kind of job is it?<select name="service"><option value="">Parts</option>${SERVICE_TYPES().map((x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select></label>
+    return `<label>What kind of job is it?<select name="service"><option value="">Parts</option>${SERVICE_TYPES().map((x) => `<option value="${esc(x.key)}">${esc(x.label)}</option>`).join('')}</select></label>
         <label>What do you need?<textarea name="request" rows="3" maxlength="500" required placeholder="Water pump for a 2015 John Deere 5075E">${esc(d.part ?? '')}</textarea></label>
         <label>Part numbers, if you have them<input name="partNumbers" maxlength="200" autocomplete="off"></label>
         <div class="two"><label>Quantity<input name="quantity" inputmode="numeric" maxlength="4" value="1"></label>
@@ -135,8 +134,46 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
         <details${d.year || d.make || d.model || d.vin ? ' open' : ''}><summary>Vehicle or machine</summary><div class="two">
           <label>Year<input name="year" inputmode="numeric" maxlength="4"${val(d.year)}></label><label>Make<input name="make" maxlength="60"${val(d.make)}></label>
           <label>Model<input name="model" maxlength="80"${val(d.model)}></label><label>Engine<input name="engine" maxlength="80"></label></div>
-          <label>VIN<input name="vin" maxlength="20" autocomplete="off"${val(d.vin)}></label></details>
+          <label>VIN<input name="vin" maxlength="20" autocomplete="off"${val(d.vin)}></label></details>`;
+  }
+
+  function newRequest(acct, q, draft = null) {
+    return `<div class="head"><h1>New request</h1><a class="btn" href="/portal">Back</a></div>${flash(q)}${hoursNote()}
+      <form class="panel stack" method="post" action="/portal/requests">
+        ${requestFields(draft ?? {})}
         <p class="muted">After you send it you can add the details and photos.</p><button class="btn primary">Send request</button></form>`;
+  }
+
+  /** A first request: no account, just a name and a phone. */
+  function firstRequest(q, draft = null) {
+    return `<div class="head"><h1>Send us a request</h1></div>${flash(q)}${hoursNote()}
+      <p class="muted">No account needed. We’ll call or text you back, and you’ll get a page to follow it. Already have an account? <a href="/portal/login${draft ? '?draft=1' : ''}">Sign in</a>.</p>
+      <form class="panel stack" method="post" action="/request">
+        <h2>How we reach you</h2>
+        <div class="two"><label>Your name<input name="name" maxlength="80" required autocomplete="name"></label>
+        <label>Phone<input name="phone" type="tel" maxlength="30" required autocomplete="tel" inputmode="tel"></label></div>
+        <div class="two"><label>Email <small class="muted">(optional, for updates)</small><input name="email" type="email" maxlength="120" autocomplete="email"></label>
+        <label>Business <small class="muted">(if it’s for one)</small><input name="business" maxlength="120" autocomplete="organization"></label></div>
+        <label class="trap" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label>
+        <h2>What you need</h2>
+        ${requestFields(draft ?? {})}
+        <button class="btn primary">Send request</button>
+        <p class="muted">We only use your number and email about this request.</p></form>`;
+  }
+
+  /** What a follow link shows: the request and where it stands, and a way to add a note. */
+  function followPage(token, r, q) {
+    const base = `/follow/${token}`;
+    const timeline = r.updates.map((u) => `<li><strong>${esc(UPDATE_KINDS[u.kind]?.label ?? u.kind)}</strong> <span class="muted">${esc(stamp(u.at))}</span>${u.message ? `<br>${esc(u.message)}` : ''}</li>`).reverse().join('');
+    const sent = q.get('ok') === 'sent';
+    return `<div class="head"><h1>${esc(r.request || r.partNumbers || 'Your request')}</h1></div>${sent ? '' : flash(q)}
+      ${sent ? `<section class="panel stack" role="status"><h2>Thanks, ${esc(r.name)}. We’ve got it.</h2><p>It’s request #${r.id}. Someone at the counter will call or text you about it${r.email ? ', and we’ll email you when it moves' : ''}.</p><p><strong>Keep this page</strong> to check on it: bookmark it${r.email ? ', or use the link in your email' : ''}. It works for ${PORTAL.followDays} days.</p></section>` : ''}
+      <section class="panel stack"><p>${chip(r.kind, r.label)}</p>${r.partNumbers ? `<p>Part numbers: ${esc(r.partNumbers)}</p>` : ''}${r.vehicle ? `<p>${esc(r.vehicle)}</p>` : ''}</section>
+      ${r.delivery ? `<section class="panel stack"><h2>Delivery</h2><p>${chip(r.delivery.status === 'delivered' ? 'done' : r.delivery.status === 'out' ? 'on-the-way' : 'looking', DELIVERY_LABEL[r.delivery.status])}</p><p>${esc(r.delivery.address)}${r.delivery.town ? `<br>${esc(r.delivery.town)}` : ''}</p></section>` : ''}
+      <section class="panel stack"><h2>Updates</h2><ul class="list">${timeline}</ul></section>
+      ${r.closed ? '' : `<section class="panel stack"><h2>Add a note</h2><form method="post" action="${base}/note" class="stack"><label>Message<textarea name="text" rows="2" maxlength="400" required></textarea></label><button class="btn">Send note</button></form></section>`}
+      <section class="panel stack"><p class="muted">Want all your requests in one place? Ask us for an account when we call. For something urgent, call ${esc(SHOP.phone)}.</p>
+      ${r.closed ? '' : `<form method="post" action="${base}/quiet"><button class="link">Stop ${r.email ? 'emails' : 'texts'} about this request</button></form>`}</section>`;
   }
 
   function requestPage(acct, r, q) {
@@ -183,7 +220,8 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
       const hello = /^\/hello\/([A-Za-z0-9_-]{20,80})$/.exec(p);
       const badge = /^\/badge\/([A-Za-z0-9_-]{20,80})$/.exec(p);
       const welcome = /^\/welcome\/([A-Za-z0-9_-]{20,80})(?:\/(passkey-options|passkey))?$/.exec(p);
-      const known = welcome || hello || badge || (demo && p === '/portal/demo-sign-in') || ['/portal/login/password', '/portal/passkey-options', '/portal/passkey'].includes(p) || p === '/portal/code' || m || verify || rq || removal || ['/order', '/portal', '/portal/login', '/portal/sign-out', '/portal/requests', '/portal/requests/new', '/portal/team', '/portal/team/invite', '/portal/account', '/portal/account/avatar', '/portal/account/avatar/remove', '/portal/avatar'].includes(p);
+      const follow = /^\/follow\/([A-Za-z0-9_-]{20,80})(?:\/(note|quiet))?$/.exec(p);
+      const known = welcome || follow || p === '/request' || hello || badge || (demo && p === '/portal/demo-sign-in') || ['/portal/login/password', '/portal/passkey-options', '/portal/passkey'].includes(p) || p === '/portal/code' || m || verify || rq || removal || ['/order', '/portal', '/portal/login', '/portal/sign-out', '/portal/requests', '/portal/requests/new', '/portal/team', '/portal/team/invite', '/portal/account', '/portal/account/avatar', '/portal/account/avatar/remove', '/portal/avatar'].includes(p);
       if (!known) return false;
       if (!any.take(ip)) { json(res, 429, { error: 'slow-down' }); return true; }
       const q = url.searchParams;
@@ -302,6 +340,39 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
           <label>Your name<input name="name" maxlength="80" required autocomplete="name"></label><label>Email<input name="email" type="email" maxlength="120" required autocomplete="email"></label><button class="btn primary">Send me the link</button></form>`);
         return true;
       }
+      // A first request: no account. The draft from the public page's part finder fills it in.
+      if (p === '/request') {
+        if (posting) {
+          if (!firsts.take(ip)) return fail(res, '/request', { error: 'slow-down' }), true;
+          if (String(form.get('website') ?? '').trim()) return sentPage(res, nonce, 'Thank you', 'We’ve got it.'), true; // a bot filled the hidden box
+          const r = await app.portal.sendFirst(Object.fromEntries([...form]), { origin: here });
+          if (r.error) return fail(res, '/request', r), true;
+          return go(res, `/follow/${r.token}?ok=sent`, readDraft(req) ? clearDraft() : null), true;
+        }
+        if (app.portal.session(cookieOf(req))) return go(res, '/portal/requests/new'), true;
+        page(res, nonce, 200, 'Send a request', firstRequest(q, readDraft(req)));
+        return true;
+      }
+      if (follow) {
+        const [, token, step] = follow;
+        const v = app.portal.follow(token);
+        if (v.error) {
+          if (!bad.take(ip)) return json(res, 429, { error: 'slow-down' }), true;
+          page(res, nonce, 404, 'Link not working', `<div class="head"><h1>This link isn’t working</h1></div><section class="panel"><p>It may have expired. Please call ${esc(SHOP.phone)} and we’ll look it up.</p></section>`);
+          return true;
+        }
+        if (posting && step === 'note') {
+          const r = app.portal.followNote(token, form.get('text'));
+          return go(res, `/follow/${token}?${r.error ? `problem=${encodeURIComponent(SAYS[r.error] ? r.error : 'forbidden')}` : 'ok=note'}`), true;
+        }
+        if (posting && step === 'quiet') {
+          app.portal.followQuiet(token);
+          return go(res, `/follow/${token}?ok=quiet`), true;
+        }
+        if (posting || step) return false;
+        page(res, nonce, 200, 'Your request', followPage(token, v.request, q));
+        return true;
+      }
       if (p === '/portal/login') {
         if (posting) {
           if (!here) return noOrigin(res, nonce), true;
@@ -316,7 +387,8 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
           <form class="panel stack" method="post" action="/portal/login/password"><h2>Username and password</h2><label>Username<input name="username" maxlength="40" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
           <label>Password<input name="password" type="password" maxlength="200" required autocomplete="current-password"></label><button class="btn">Sign in</button></form>
           <form class="panel stack" method="post" action="/portal/login"><h2>Or get a link by email</h2><label>Email<input name="email" type="email" maxlength="120" required autocomplete="email"></label><button class="btn">Email me a link</button>
-          <p class="muted">New here? Ask ${esc(config.business)} or a coworker for an invite.</p></form>`, { script: '<script src="/assets/webauthn.js" defer></script><script src="/assets/passkey.js" defer></script>' });
+          </form>
+          <section class="panel stack"><h2>New here?</h2><p>You don’t need an account to send a request.</p><div class="row"><a class="btn" href="/request">Send a request</a></div><p class="muted">To order for a business that already has accounts here, ask a coworker for an invite.</p></section>`, { script: '<script src="/assets/webauthn.js" defer></script><script src="/assets/passkey.js" defer></script>' });
         return true;
       }
       if (verify) {
@@ -345,8 +417,8 @@ export function createPortalPages({ app, config, zubra, now, demo = false, repNa
       if (p === '/order' && !posting) {
         const draft = cleanDraft(Object.fromEntries(q));
         const signedIn = app.portal.session(cookieOf(req));
-        if (!draft) return go(res, signedIn ? '/portal/requests/new' : '/portal/login'), true;
-        return go(res, signedIn ? '/portal/requests/new' : '/portal/login?draft=1', draftCookie(draft)), true;
+        if (!draft) return go(res, signedIn ? '/portal/requests/new' : '/request'), true;
+        return go(res, signedIn ? '/portal/requests/new' : '/request', draftCookie(draft)), true;
       }
       const acct = app.portal.session(cookieOf(req));
       if (!acct) {

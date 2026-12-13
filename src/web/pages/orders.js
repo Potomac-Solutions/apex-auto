@@ -99,7 +99,9 @@ export function ordersRoutes(router) {
         <p class="muted">The photo is sent to the AI service to be read. It isn’t kept here, and the page it shows may include customers’ names.</p>
         <label class="upload">Take or choose a photo<input type="file" id="sheet-file" accept="image/*" capture="environment" data-read="/orders/read"></label>
         <p class="muted" id="sheet-status" role="status"></p><img id="sheet-preview" class="sheet-preview" alt="The page you chose" hidden>
-        <p class="phone-hint">On a computer? <a class="btn" href="/phone?to=/orders/scan">Use my phone’s camera</a></p>` : `<p class="flash problem" role="alert">The page reader needs the AI, and the AI isn’t switched on, so there is no camera button yet.</p>
+        <p class="phone-hint">On a computer? <a class="btn" href="/phone?to=/orders/scan">Use my phone’s camera</a></p>` : ctx.demo ? `<p><strong>The AI isn’t switched on in this demo, so it can’t read a photo here.</strong></p>
+        <p>In your store, you photograph a page of the order notebook, the AI reads every line (line code, part number, where it was ordered, the customer), and you check each one before it’s saved. Nobody types the notebook in again.</p>
+        <p><a class="btn primary" href="/orders">See two pages it already read</a></p>` : `<p class="flash problem" role="alert">The page reader needs the AI, and the AI isn’t switched on, so there is no camera button yet.</p>
         <p>${ctx.who.roles.includes('owner') ? 'Open <a href="/system">System check</a> to see what is missing and test it.' : 'Ask the owner to open System check.'}</p>`}</section>
       <section id="sheet-review"></section>`, { active: 'orders', script: on ? '<script src="/assets/orders.js" defer></script>' : '' });
   });

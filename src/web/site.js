@@ -66,7 +66,7 @@ export function createSite({ config, app, now, shop = SHOP, demo = false }) {
       <datalist id="makes">${shop.makes.map((m) => `<option value="${esc(m)}">`).join('')}</datalist>
       <details class="vin"><summary>${esc(eg.vin)}</summary><label>VIN<input name="vin" maxlength="17" autocomplete="off" spellcheck="false" placeholder="17 characters, on the dash or door"></label></details>
       <button class="btn accent lg">Check it with the counter</button>
-      <p class="finder-note">A real person matches the part and replies with price and availability${shop.delivers ? ', then you pick it up or we deliver' : ''}. You’ll sign in so you can watch it move.</p>
+      <p class="finder-note">A real person matches the part and replies with price and availability${shop.delivers ? ', then you pick it up or we deliver' : ''}. No account needed: leave a name and number and you’ll get a page to watch it move.</p>
     </form>`;
   }
 

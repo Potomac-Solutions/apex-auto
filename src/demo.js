@@ -89,7 +89,7 @@ export function staffTour(escape, { call = null, reports = false } = {}) {
   const step = (title, text) => `<li><strong>${title}</strong> ${text}</li>`;
   return `<details class="panel tour" open><summary><h2>New here? Five things to try</h2></summary><ol>
     ${step(call ? `<a href="/calls/${Number(call.id)}">Take call #${Number(call.id)}</a>` : '<a href="/calls?view=unassigned">Take a waiting call</a>', `${call ? `(${escape(call.title)}). ` : ''}Tap Take this call, add the part and finish it the way your counter would.`)}
-    ${step('Ask the part finder.', 'On a call with a vehicle, type the part. Try “water pump” on a 2008 Ford F-150 5.4L: the counter already taught it that one, so it answers without the AI.')}
+    ${step('Ask the part finder.', 'On a call with a vehicle, type the part. The AI isn’t switched on in this demo, so it answers from what the counter has taught it: try “water pump” on a 2008 Ford F-150 5.4L. In your store, the AI fills in what nobody has taught it yet.')}
     ${step('<a href="/deliveries">Move a delivery along.</a>', 'Mark one out for delivery or delivered. A customer with an online account sees it change.')}
     ${step('See the customer’s side.', `Tap <b>A customer’s account</b> in the strip at the top: ${escape(DEMO.customer.business)} has a request out for delivery and one waiting. You stay signed in here too.`)}
     ${reports ? step('<a href="/reports">Read the reports.</a>', 'Three weeks of calls: what sold, what didn’t, and how fast each person picks up.') : step('Sign in as the owner', 'to see reports, the catalog and the system page as well.')}

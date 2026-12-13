@@ -58,7 +58,13 @@ export function callPortalPanel(ctx, got, closed) {
         <label>Message (they’ll read this)<input name="message" maxlength="300" autocomplete="off"></label>
         <label class="check"><input type="checkbox" name="email" value="1" checked> Email them</label><button class="btn primary">Send update</button></form>`
     : '';
-  return `<section class="panel stack" id="customer-portal"><h2>Customer portal</h2><p class="muted">This came in online. What you send here shows on their page.</p>${form}${timeline}</section>`;
+  const first = ctx.app.portal.firstRequest(call.id);
+  const intro = first
+    ? `<p><strong>A first request, no account yet.</strong> ${esc(first.name)}${first.business ? ` from ${esc(first.business)}` : ''} · ${esc(first.phone)}${first.email ? ` · ${esc(first.email)}` : ''}</p>
+      <p class="muted">What you send here shows on their follow page${first.notify ? (first.email ? ' and goes to their email' : ' and goes to them by text') : '. They turned off emails and texts'}. Match them to a customer above; to give them an account, invite them from that customer’s page.</p>`
+    : '<p class="muted">This came in online. What you send here shows on their page.</p>';
+  const tell = first && !first.email ? 'Text them' : 'Email them';
+  return `<section class="panel stack" id="customer-portal"><h2>Customer portal</h2>${intro}${form.replace('> Email them</label>', `> ${tell}</label>`)}${timeline}</section>`;
 }
 
 /** Pull the badge out of what a scan or a paste gave us: the bare code, or the address it is part of. */

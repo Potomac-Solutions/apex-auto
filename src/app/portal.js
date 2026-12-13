@@ -1,6 +1,10 @@
 // The customer portal. A customer account belongs to one business (a customer record). Accounts
 // exist only through an invite, and every sign-in is a one-time link sent to the person's email, so
 // holding an invite (or a QR code of one) is never enough by itself.
+//
+// Someone without an account can still send a first request with a name and a phone. It reaches the
+// queue like a phone call, and they follow it on a private page (a follow link). The counter matches
+// it to a customer and can invite them to an account from there.
 import { createHash, randomBytes } from 'node:crypto';
 import { can } from '../domain/permissions.js';
 import { clip } from '../domain/text.js';
@@ -8,12 +12,13 @@ import { SERVICE_TYPES } from '../domain/measure.js';
 import { saveDelivery } from './delivery.js';
 import { cleanDelivery } from '../domain/delivery.js';
 import { createPeople } from './people.js';
+import { digitsOf, formatPhone } from '../domain/phone.js';
 import { UPDATE_KINDS, STAFF_KINDS, cleanEmail, currentKind, isOpenForCustomer } from '../domain/portal.js';
 
 const SYSTEM = Object.freeze({ email: 'portal', roles: ['staff'] });
 const MIN = 60_000;
 const HOUR = 3_600_000;
-export const PORTAL = Object.freeze({ badgeMinutes: 10, repCodeDays: 7, accessPerCodePerHour: 10, accessPerEmailPerDay: 3, tokenMinutes: 30, sessionDays: 30, inviteHours: 48, inviteUses: 10, perEmailPerHour: 5, requestsPerDay: 20 });
+export const PORTAL = Object.freeze({ badgeMinutes: 10, repCodeDays: 7, accessPerCodePerHour: 10, accessPerEmailPerDay: 3, tokenMinutes: 30, sessionDays: 30, inviteHours: 48, inviteUses: 10, perEmailPerHour: 5, requestsPerDay: 20, firstPerPhonePerDay: 3, firstPerHour: 30, followDays: 30 });
 const hash = (token) => createHash('sha256').update(token).digest('hex');
 const newToken = () => randomBytes(24).toString('base64url');
 
@@ -52,6 +57,47 @@ export function createPortal({ db, audit, now, changed, details, calls, mailer, 
     db.prepare('INSERT INTO portal_sessions (token_hash, account_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(hash(token), accountId, t, t + PORTAL.sessionDays * 86_400_000);
     db.prepare('UPDATE portal_accounts SET last_login_at = ? WHERE id = ?').run(t, accountId);
     return { token, maxAge: PORTAL.sessionDays * 86400 };
+  }
+
+  /** A request form's call fields, the same for a signed-in customer and a first request. */
+  function requestForm(input) {
+    const text = clip(String(input.request ?? '').trim(), 500);
+    const parts = clip(String(input.partNumbers ?? '').trim(), 200);
+    if (!text && !parts) return { error: 'empty' };
+    const deliver = input.fulfilment === 'deliver';
+    if (deliver && !cleanDelivery({ address: input.deliveryAddress }).ok) return { error: 'address' };
+    const wants = { pickup: 'Will pick up', deliver: 'Wants it delivered' }[input.fulfilment];
+    const needed = { today: 'Needed today', week: 'Needed this week' }[input.needed];
+    const job = SERVICE_TYPES().find((x) => x.key === input.service);
+    const note = [job ? `Kind of job: ${job.label}` : '', wants, needed].filter(Boolean).join('. ');
+    const quantity = Number.parseInt(input.quantity, 10);
+    return { ok: true, deliver, service: job?.key ?? '', note, fields: {
+      request: text, part_numbers: parts, quantity: quantity > 0 && quantity < 10_000 ? quantity : null,
+      notes: note ? `${note}.` : '', priority: input.needed === 'today' ? 'high' : 'normal',
+      application: { year: clip(String(input.year ?? '').trim(), 4), make: clip(String(input.make ?? '').trim(), 60), model: clip(String(input.model ?? '').trim(), 80), engine: clip(String(input.engine ?? '').trim(), 80), vin: clip(String(input.vin ?? '').trim().toUpperCase(), 20) },
+    } };
+  }
+
+  // ---------------------------------------------------------------- first requests and follow links
+  const firstOf = (callId) => db.prepare('SELECT * FROM first_requests WHERE call_id = ?').get(callId);
+  function followLink(callId) {
+    const token = newToken();
+    const t = now();
+    db.prepare('INSERT INTO follow_links (token_hash, call_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(hash(token), callId, t, t + PORTAL.followDays * 86_400_000);
+    return token;
+  }
+  function followRow(token) {
+    if (typeof token !== 'string' || token.length < 20 || token.length > 80) return null;
+    const l = db.prepare('SELECT * FROM follow_links WHERE token_hash = ?').get(hash(token));
+    return l && l.expires_at > now() ? l : null;
+  }
+  /** Tell someone without an account that their request moved: email if they gave one, else a text. */
+  async function tellFirst(callId, subject, text, origin) {
+    const f = firstOf(callId);
+    if (!f || !f.notify) return;
+    const url = link(origin, `/follow/${followLink(callId)}`);
+    if (f.email) await mail(f.email, subject, [text, `See it here: ${url}`]);
+    else if (f.phone && texter) await texter.send({ to: f.phone, text: `${business}: ${text} ${url}` });
   }
 
   const kindOf = (callId, status) => currentKind(db.prepare('SELECT * FROM portal_updates WHERE call_id = ? ORDER BY id').all(callId), status);
@@ -113,6 +159,7 @@ export function createPortal({ db, audit, now, changed, details, calls, mailer, 
       audit.record(who.email, 'portal.update', `call:${callId}`, { kind });
       changed({ type: 'call', id: callId });
       const a = c.portal_account ? account(c.portal_account) : null;
+      if (email && !c.portal_account) await tellFirst(callId, `Your request #${callId}: ${UPDATE_KINDS[kind].label}`, `Request #${callId}: ${UPDATE_KINDS[kind].label}.${text ? ` ${text}` : ''}`, origin);
       if (email && a?.status === 'active' && a.notify) {
         if (a.email) await mail(a.email, `Your request #${callId}: ${UPDATE_KINDS[kind].label}`, [`${UPDATE_KINDS[kind].label}.${text ? `\n${text}` : ''}`, `See it here: ${link(origin, `/portal/requests/${callId}`)}`]);
         else if (a.phone && texter) await texter.send({ to: a.phone, text: `${business}: request #${callId}: ${UPDATE_KINDS[kind].label}. ${link(origin, `/portal/requests/${callId}`)}` });
@@ -123,6 +170,75 @@ export function createPortal({ db, audit, now, changed, details, calls, mailer, 
       return db.prepare('SELECT u.*, a.name AS account_name FROM portal_updates u LEFT JOIN portal_accounts a ON a.id = u.account_id WHERE call_id = ? ORDER BY u.id').all(callId);
     },
 
+
+    /** Who sent a first request, for the call page. Null for a call from an account or the phone. */
+    firstRequest: firstOf,
+
+    // ================================================================ a first request, no account
+    /**
+     * Someone without an account sends a request: a name and a phone, an email if they like. It goes
+     * in the queue like a phone call (with no customer yet) and they get a follow link to watch it.
+     */
+    async sendFirst(input = {}, { origin = '' } = {}) {
+      const tidy = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+      const name = tidy(input.name, 80);
+      const digits = digitsOf(input.phone);
+      const email = String(input.email ?? '').trim() ? cleanEmail(input.email) : null;
+      const firm = tidy(input.business, 120);
+      if (!name) return { error: 'name' };
+      if (digits.length < 7 || digits.length > 15) return { error: 'phone' };
+      if (String(input.email ?? '').trim() && !email) return { error: 'email' };
+      const form = requestForm(input);
+      if (form.error) return form;
+      const phone = formatPhone(digits);
+      if (db.prepare('SELECT COUNT(*) AS n FROM first_requests WHERE phone = ? AND created_at > ?').get(phone, now() - 24 * HOUR).n >= PORTAL.firstPerPhonePerDay) return { error: 'slow-down' };
+      if (db.prepare('SELECT COUNT(*) AS n FROM first_requests WHERE created_at > ?').get(now() - HOUR).n >= PORTAL.firstPerHour) return { error: 'slow-down' };
+      const from = ['First request online, no account yet.', firm ? `From ${firm}.` : '', email ? `Email: ${email}.` : ''].filter(Boolean).join(' ');
+      const r = calls.create(SYSTEM, { ...form.fields, caller_name: name, caller_phone: phone, notes: [from, form.fields.notes].filter(Boolean).join(' ') });
+      if (r.error) return r;
+      db.prepare("UPDATE calls SET source = 'portal', created_by = 'portal' WHERE id = ?").run(r.id);
+      db.prepare("INSERT INTO portal_updates (call_id, at, kind, message) VALUES (?, ?, 'received', '')").run(r.id, now());
+      db.prepare('INSERT INTO first_requests (call_id, name, phone, email, business, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(r.id, name, phone, email, firm, now());
+      if (form.deliver) saveDelivery({ db, now }, r.id, { town: input.deliveryTown, address: input.deliveryAddress, note: input.deliveryNote }, 'web:first');
+      audit.record('web:first', 'portal.first-request', `call:${r.id}`, { email: Boolean(email) });
+      changed({ type: 'call', id: r.id });
+      const token = followLink(r.id);
+      if (email) await mail(email, `We got your request #${r.id}`, [`Thanks, ${name}. ${business} has your request and will be in touch.`, `Follow it here: ${link(origin, `/follow/${token}`)}`, `The link works for ${PORTAL.followDays} days.`]);
+      return { ok: true, id: r.id, token, service: form.service };
+    },
+    /** A request as its follow link shows it: never notes, helpers, outcomes or the counter's people. */
+    follow(token) {
+      const l = followRow(token);
+      if (!l) return { error: 'token' };
+      const c = db.prepare("SELECT * FROM calls WHERE id = ? AND source = 'portal'").get(l.call_id);
+      const f = c && firstOf(c.id);
+      if (!f) return { error: 'token' };
+      const updates = db.prepare('SELECT at, kind, message FROM portal_updates WHERE call_id = ? ORDER BY id').all(c.id);
+      const kind = currentKind(updates, c.status);
+      const app = JSON.parse(c.application || '{}');
+      return { ok: true, request: { id: c.id, name: f.name, email: f.email ?? '', request: c.request, partNumbers: c.part_numbers, vehicle: [app.year, app.make, app.model, app.engine].filter(Boolean).join(' '), kind, label: UPDATE_KINDS[kind].label, open: isOpenForCustomer(kind, c.status), closed: ['resolved', 'closed'].includes(c.status), updates, delivery: db.prepare('SELECT town, address, status, outside FROM call_delivery WHERE call_id = ?').get(c.id) ?? null } };
+    },
+    /** A note from the follow page. Ten an hour at most. */
+    followNote(token, text) {
+      const v = this.follow(token);
+      if (v.error) return v;
+      if (v.request.closed) return { error: 'link-closed' };
+      const t = clip(String(text ?? '').trim(), 400);
+      if (!t) return { error: 'empty' };
+      const id = v.request.id;
+      if (db.prepare("SELECT COUNT(*) AS n FROM portal_updates WHERE call_id = ? AND kind = 'customer-note' AND at > ?").get(id, now() - HOUR).n >= 10) return { error: 'slow-down' };
+      db.prepare("INSERT INTO portal_updates (call_id, at, kind, message) VALUES (?, ?, 'customer-note', ?)").run(id, now(), t);
+      db.prepare('UPDATE calls SET revision = revision + 1, updated_at = ? WHERE id = ?').run(now(), id);
+      changed({ type: 'call', id });
+      return { ok: true };
+    },
+    /** Stop the emails or texts about a first request. */
+    followQuiet(token) {
+      const v = this.follow(token);
+      if (v.error) return v;
+      db.prepare('UPDATE first_requests SET notify = 0 WHERE call_id = ?').run(v.request.id);
+      return { ok: true };
+    },
 
     // ================================================================ scanning
     /** A customer's badge: a code to show at the counter. Short-lived, and it works once. */
@@ -359,29 +475,17 @@ export function createPortal({ db, audit, now, changed, details, calls, mailer, 
       return { ok: true, request: { id, request: c.request, partNumbers: c.part_numbers, quantity: c.quantity, vehicle: [app.year, app.make, app.model, app.engine, app.drivetrain].filter(Boolean).join(' '), vin: app.vin ?? '', createdAt: c.created_at, kind, label: UPDATE_KINDS[kind].label, open: isOpenForCustomer(kind, c.status), closed: ['resolved', 'closed'].includes(c.status), updates, details: view.details, photos: view.photos, delivery: db.prepare('SELECT town, address, note, status, outside FROM call_delivery WHERE call_id = ?').get(id) ?? null } };
     },
     createRequest(acct, input) {
-      const text = clip(String(input.request ?? '').trim(), 500);
-      const parts = clip(String(input.partNumbers ?? '').trim(), 200);
-      if (!text && !parts) return { error: 'empty' };
+      const form = requestForm(input);
+      if (form.error) return form;
       if (db.prepare("SELECT COUNT(*) AS n FROM calls WHERE source = 'portal' AND portal_account = ? AND created_at > ?").get(acct.id, now() - 24 * HOUR).n >= PORTAL.requestsPerDay) return { error: 'slow-down' };
-      const deliver = input.fulfilment === 'deliver';
-      if (deliver && !cleanDelivery({ address: input.deliveryAddress }).ok) return { error: 'address' };
-      const wants = { pickup: 'Will pick up', deliver: 'Wants it delivered' }[input.fulfilment];
-      const needed = { today: 'Needed today', week: 'Needed this week' }[input.needed];
-      const job = SERVICE_TYPES().find((x) => x.key === input.service);
-      const note = [job ? `Kind of job: ${job.label}` : '', wants, needed].filter(Boolean).join('. ');
-      const quantity = Number.parseInt(input.quantity, 10);
-      const r = calls.create(SYSTEM, {
-        caller_name: acct.name, request: text, part_numbers: parts, quantity: quantity > 0 && quantity < 10_000 ? quantity : null,
-        notes: note ? `${note}.` : '', priority: input.needed === 'today' ? 'high' : 'normal',
-        application: { year: clip(String(input.year ?? '').trim(), 4), make: clip(String(input.make ?? '').trim(), 60), model: clip(String(input.model ?? '').trim(), 80), engine: clip(String(input.engine ?? '').trim(), 80), vin: clip(String(input.vin ?? '').trim().toUpperCase(), 20) },
-      }, { customerId: acct.customer_id });
+      const r = calls.create(SYSTEM, { ...form.fields, caller_name: acct.name }, { customerId: acct.customer_id });
       if (r.error) return r;
       db.prepare("UPDATE calls SET source = 'portal', portal_account = ?, created_by = 'portal' WHERE id = ?").run(acct.id, r.id);
       db.prepare("INSERT INTO portal_updates (call_id, at, kind, message, account_id) VALUES (?, ?, 'received', '', ?)").run(r.id, now(), acct.id);
-      if (deliver) saveDelivery({ db, now }, r.id, { town: input.deliveryTown, address: input.deliveryAddress, note: input.deliveryNote }, tag(acct));
+      if (form.deliver) saveDelivery({ db, now }, r.id, { town: input.deliveryTown, address: input.deliveryAddress, note: input.deliveryNote }, tag(acct));
       audit.record(tag(acct), 'portal.request', `call:${r.id}`, {});
       changed({ type: 'call', id: r.id });
-      return { ok: true, id: r.id, service: job?.key ?? '' };
+      return { ok: true, id: r.id, service: form.service };
     },
     addNote(acct, id, text) {
       const c = db.prepare("SELECT * FROM calls WHERE id = ? AND customer_id = ? AND source = 'portal'").get(id, acct.customer_id);
