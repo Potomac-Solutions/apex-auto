@@ -13,10 +13,13 @@ let conflict = false;
 window.callFlush = () => (dirty ? save() : Promise.resolve());
 window.callBusy = () => dirty || saving || Date.now() - lastSave < 2000;
 
+// The save bar floats only while something is unsaved or wrong; once saved it rests at the end of the form.
+const bar = state?.closest('.savebar');
 function say(text, bad = false) {
   if (!state) return;
   state.textContent = text;
   state.classList.toggle('bad', bad);
+  bar?.classList.toggle('quiet', !bad && text === 'Saved');
 }
 
 async function save() {

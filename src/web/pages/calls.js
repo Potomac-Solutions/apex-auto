@@ -256,7 +256,8 @@ async function workspace(ctx, got) {
   // The vehicle comes from "What do they need?" (a VIN typed there is decoded). Only the customer's
   // vehicles on file stay here, so one can be picked without retyping it.
   const vehiclePanel = vp.savedHtml ? `<section class="panel stack" id="vehicle"><h2>Vehicles on file</h2>${vp.savedHtml}</section>` : '';
-  const partsHtml = suggestionsPanel(ctx, got, closed) + detailsPanel(ctx, got, closed) + partsPanel(ctx, got, closed);
+  const partsHtml = suggestionsPanel(ctx, got, closed) + detailsPanel(ctx, got, closed);
+  const finderHtml = partsPanel(ctx, got, closed);
 
   const itemTerm = url.searchParams.get('item') ?? '';
   const itemHits = itemTerm ? app.items.list(who, { q: itemTerm, limit: 6 }).items ?? [] : [];
@@ -267,6 +268,15 @@ async function workspace(ctx, got) {
     ${itemHits.length ? `<ul class="plain results">${itemHits.map((i) => `<li><span><strong>${esc(i.sku)}</strong> ${esc(i.name)}${i.cents != null ? ` · ${money(i.cents)}` : ''}</span>
       <form method="post" action="/calls/${call.id}/action" class="row"><input type="hidden" name="action" value="add-item"><input type="hidden" name="item" value="${i.id}"><input class="qty" name="quantity" value="1" inputmode="numeric" aria-label="Quantity"><button>Add</button></form></li>`).join('')}</ul>` : itemTerm ? '<p class="muted">No such item.</p>' : ''}
     <p><a href="/items/new?call=${call.id}">Add a new item to the catalog</a></p>`}</section>`;
+
+  // One place to add a part: "What do they need?", whose lines the finder looks up by itself. Finding a
+  // number by hand and adding a catalog item stay here, folded until one of them is in use.
+  const lastFind = app.parts.lastForCall(who, call.id).search;
+  const inUse = items.length > 0 || Boolean(itemTerm) || Boolean(lastFind && ctx.now() - lastFind.at < 15 * 60_000);
+  const byHand = finderHtml || itemPanel
+    ? `<details class="fold by-hand"${inUse ? ' open' : ''}><summary>Look something up by hand${items.length ? ` <span class="count">${items.length}</span>` : ''}</summary>
+      ${closed ? '' : '<p class="muted">Each line under <b>What do they need?</b> is looked up for you. Use these to cross-reference a part number, or to put a catalog item on the call.</p>'}${finderHtml}${itemPanel}</details>`
+    : '';
 
   const timeline = `<section class="panel"><h2>Timeline</h2><ol class="timeline">${[...events].reverse().map((e) => `<li><span>${esc((EVENT_WORDS[e.type] ?? (() => e.type))(e.data, people))}</span>
     <small>${esc(people.name(e.actor))} · ${esc(when(e.at, config.zone))}</small></li>`).join('')}</ol></section>`;
@@ -295,7 +305,7 @@ async function workspace(ctx, got) {
     </section>
     </details>
     <section class="panel stack"><h2>Notes</h2>${field(page, { label: 'Notes', name: 'notes', value: call.notes, rows: 4, ...lock })}</section>
-    ${closed ? '' : `<div class="savebar"><span id="save-state" role="status" aria-live="polite" class="muted">Saves as you type.</span><noscript><button type="submit" class="btn primary">Save</button></noscript><button type="submit" class="btn primary js-only">Save now</button></div>`}
+    ${closed ? '' : `<div class="savebar quiet"><span id="save-state" role="status" aria-live="polite" class="muted">Saves as you type.</span><noscript><button type="submit" class="btn primary">Save</button></noscript><button type="submit" class="btn primary js-only">Save now</button></div>`}
   </form>
   ${deliveryPanel(ctx, got, closed)}
   ${wrap}
@@ -305,7 +315,7 @@ async function workspace(ctx, got) {
   ${outcomeForm}
   ${vehiclePanel}
   ${partsHtml}
-  ${itemPanel}
+  ${byHand}
   <details class="fold"><summary>Timeline <span class="count">${events.length}</span></summary>${timeline}</details>
 </aside>
 </div>`;

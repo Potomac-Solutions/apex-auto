@@ -123,3 +123,11 @@ test('outside the demo, there is no loop: no demo notes, and staff can’t open 
   assert.doesNotMatch((await olive(`/calls/${r.id}`)).text, /their-page/);
   assert.equal((await olive(`/calls/${r.id}/portal/their-page`, { method: 'POST', form: {} })).status, 404);
 });
+
+test('a call has one place to add a part; looking up by hand is folded until it is used', async () => {
+  const r = await web.app.portal.sendFirst({ ...ask, name: 'Fold', phone: '3045550133' }, {});
+  const page = (await olive(`/calls/${r.id}`)).text;
+  assert.match(page, /<details class="fold by-hand"><summary>Look something up by hand/);
+  assert.match(page, /Each line under <b>What do they need\?<\/b> is looked up for you/);
+  assert.match((await olive(`/calls/${r.id}?item=alternator`)).text, /<details class="fold by-hand" open>/, 'open while finding an item');
+});
