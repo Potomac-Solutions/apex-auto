@@ -67,6 +67,7 @@ export const guestSignIn = (escape) =>
  * public pages and sign-in), 'staff' (the back office) or 'customer' (a customer's account).
  */
 const strips = demoStrips({
+  slug: 'apex-auto',
   words: {
     site: 'This parts store’s website comes with a back office for the counter: phone calls, finding the right part, and deliveries.',
     staff: 'You’re in the back office. Customers use the website and their own account.',
