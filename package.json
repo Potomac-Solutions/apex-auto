@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@journey-to-code/symbology": "^0.2.0",
-    "@potomac-solutions/kit": "github:Potomac-Solutions/potomac-kit#40102d8b09c6acfc13922ac843070f2341ff1338",
+    "@potomac-solutions/kit": "github:Potomac-Solutions/potomac-kit#edf6d36cb2419052ac2542b54cd472dfa1651ee2",
     "@simplewebauthn/browser": "14.0.0",
     "@simplewebauthn/server": "14.1.0",
     "@zubra/compiler": "^6.0.5",

@@ -10,7 +10,7 @@
 //
 // Nothing here changes the app unless the server runs with DEMO=1.
 
-import { demoStrip as kitStrip, pick, tapForm } from '@potomac-solutions/kit/demo';
+import { demoStrips, pick, tapForm } from '@potomac-solutions/kit/demo';
 
 export const DEMO = {
   owner: { email: 'owner@example.com', name: 'Marcy Brooks', password: 'apex-owner-demo' },
@@ -66,17 +66,20 @@ export const guestSignIn = (escape) =>
  * product the visitor is on and takes them to the other half in one tap. `where` is 'site' (the
  * public pages and sign-in), 'staff' (the back office) or 'customer' (a customer's account).
  */
-export function demoStrip(_escape, where, { staff = false } = {}) {
-  const backOffice = { action: '/demo/sign-in', fields: { as: 'owner' }, label: 'See the back office', main: true };
-  const customer = (label) => ({ action: '/portal/demo-sign-in', label });
-  const website = { href: '/website', label: 'The website' };
-  const strips = {
-    site: { say: 'This parts store’s website comes with a back office for the counter: phone calls, finding the right part, and deliveries.', actions: [staff ? { href: '/', label: 'Back to the back office', main: true } : backOffice, customer('Be a customer')] },
-    staff: { say: 'You’re in the back office. Customers use the website and their own account.', actions: [website, customer('A customer’s account')] },
-    customer: { say: 'You’re a customer of the store. The counter answers you from the back office.', actions: [backOffice, website] },
-  };
-  return strips[where] ? kitStrip(strips[where]) : '';
-}
+const strips = demoStrips({
+  words: {
+    site: 'This parts store’s website comes with a back office for the counter: phone calls, finding the right part, and deliveries.',
+    staff: 'You’re in the back office. Customers use the website and their own account.',
+    customer: 'You’re a customer of the store. The counter answers you from the back office.',
+  },
+  staffTap: { action: '/demo/sign-in', fields: { as: 'owner' } },
+  customerTap: { action: '/portal/demo-sign-in' },
+  // `/` is Today for someone signed in, so the website has an address of its own.
+  website: '/website',
+  backOffice: '/',
+  account: '/portal',
+});
+export const demoStrip = (_escape, where, { staff = false, customer = false } = {}) => strips(where, { staff, customer });
 
 /**
  * On Today, for someone trying the demo: five things worth doing, with links straight to them.
